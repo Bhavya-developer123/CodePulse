@@ -11,7 +11,7 @@ import WeeklyGraph from "./pages/WeeklyGraph";
 import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
-
+import AIInsights from "./pages/AIInsights";
 function App() {
     return (
         <BrowserRouter>
@@ -30,7 +30,10 @@ function App() {
             path="/dashboard"
             element={<Dashboard />}
         />
-
+        <Route
+            path="/ai-insights"
+            element={<AIInsights />}
+        />
         <Route
             path="/problems"
             element={<Problems />}

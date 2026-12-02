@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-
+import apiClient from '../api/apiClient';
 function Register() {
 
     const [name, setName] = useState("");
@@ -139,35 +139,46 @@ function Register() {
     };
 
 
-    const handleSubmit = (e) => {
+    
+const handleSubmit = async (e) => {
+    e.preventDefault();
 
-        e.preventDefault();
+    if (!validateForm()) {
+        return;
+    }
 
-        if (!validateForm()) {
-            return;
+    setLoading(true);
+
+    try {
+        const response = await apiClient.post("/auth/register", {
+            name: name.trim(),
+            email: email.trim(),
+            college: college.trim(),
+            password: password
+        });
+
+        alert("Account created successfully!");
+
+        console.log("Registration Response:", response.data);
+
+    } catch (error) {
+
+        console.error("Registration Error:", error);
+
+        if (error.response) {
+            alert(
+                error.response.data.message ||
+                error.response.data ||
+                "Registration failed!"
+            );
+        } else {
+            alert("Cannot connect to backend. Check Spring Boot.");
         }
 
-        setLoading(true);
-
-
-        // Backend registration will be connected
-        // during Days 41–45.
-
-        setTimeout(() => {
-
-            setLoading(false);
-
-            console.log("Registration Data:", {
-                name: name,
-                email: email,
-                college: college,
-                password: password
-            });
-
-            alert("Registration form is working!");
-
-        }, 1000);
-    };
+    } finally {
+        setLoading(false);
+    }
+};
 
 
     return (
