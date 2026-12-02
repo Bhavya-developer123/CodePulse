@@ -3,13 +3,19 @@ import pandas as pd
 from pathlib import Path
 
 
-# 1. Define dataset path
+# ==========================================
+# 1. DATASET CONFIGURATION
+# ==========================================
+
 BASE_DIR = Path(__file__).resolve().parent
 
 DATASET_PATH = BASE_DIR / "datasets" / "topic_performance.csv"
 
 
-# 2. Load and validate dataset
+# ==========================================
+# 2. LOAD AND VALIDATE CSV DATASET
+# ==========================================
+
 def load_topic_data():
 
     if not DATASET_PATH.exists():
@@ -20,16 +26,10 @@ def load_topic_data():
     data = pd.read_csv(DATASET_PATH)
 
     required_columns = [
-        "user_id",
-        "topic",
-        "attempted",
-        "solved",
-        "easy_attempted",
-        "easy_solved",
-        "medium_attempted",
-        "medium_solved",
-        "hard_attempted",
-        "hard_solved"
+        "user_id", "topic", "attempted", "solved",
+        "easy_attempted", "easy_solved",
+        "medium_attempted", "medium_solved",
+        "hard_attempted", "hard_solved"
     ]
 
     missing_columns = [
@@ -42,8 +42,10 @@ def load_topic_data():
             f"Missing columns: {missing_columns}"
         )
 
-    numeric_columns = required_columns.copy()
-    numeric_columns.remove("topic")
+    numeric_columns = [
+        column for column in required_columns
+        if column != "topic"
+    ]
 
     if data[numeric_columns].isnull().any().any():
         raise ValueError("Dataset contains missing values.")
@@ -51,23 +53,19 @@ def load_topic_data():
     if (data[numeric_columns] < 0).any().any():
         raise ValueError("Negative values are not allowed.")
 
-    # Validate solved counts
     if (data["solved"] > data["attempted"]).any():
         raise ValueError("Solved cannot exceed attempted.")
 
     for difficulty in ["easy", "medium", "hard"]:
 
-        attempted_column = f"{difficulty}_attempted"
-        solved_column = f"{difficulty}_solved"
+        attempted = f"{difficulty}_attempted"
+        solved = f"{difficulty}_solved"
 
-        if (
-            data[solved_column] > data[attempted_column]
-        ).any():
+        if (data[solved] > data[attempted]).any():
             raise ValueError(
                 f"{difficulty} solved cannot exceed attempts."
             )
 
-    # Validate difficulty totals
     difficulty_attempts = (
         data["easy_attempted"]
         + data["medium_attempted"]
@@ -81,19 +79,18 @@ def load_topic_data():
     )
 
     if not (difficulty_attempts == data["attempted"]).all():
-        raise ValueError(
-            "Difficulty attempts must equal total attempts."
-        )
+        raise ValueError("Difficulty attempts must equal total attempts.")
 
     if not (difficulty_solved == data["solved"]).all():
-        raise ValueError(
-            "Difficulty solved counts must equal total solved."
-        )
+        raise ValueError("Difficulty solved counts must equal total solved.")
 
     return data
 
 
-# 3. Calculate success rate safely
+# ==========================================
+# 3. CALCULATE SUCCESS RATE
+# ==========================================
+
 def calculate_success_rate(solved, attempted):
 
     if attempted == 0:
@@ -102,24 +99,100 @@ def calculate_success_rate(solved, attempted):
     return (solved / attempted) * 100
 
 
-# 4. Analyse one topic
+# ==========================================
+# 4. CONVERT USER PROBLEMS INTO TOPIC DATA
+# ==========================================
+
+def prepare_user_topic_data(problems, user_id):
+
+    records = []
+
+    for problem in problems:
+
+        topic = problem.get("topic")
+
+        difficulty = str(
+            problem.get("difficulty", "")
+        ).strip().lower()
+
+        # Accept only valid records
+        if not topic or difficulty not in [
+            "easy", "medium", "hard"
+        ]:
+            continue
+
+        # This field must reflect the actual problem status.
+        # If absent, assume the supplied record is solved.
+        solved_value = problem.get("solved", True)
+
+        if isinstance(solved_value, str):
+            solved_value = solved_value.strip().lower() in [
+                "true", "1", "yes", "solved"
+            ]
+
+        solved_value = bool(solved_value)
+
+        records.append({
+            "user_id": user_id,
+            "topic": str(topic).strip(),
+            "difficulty": difficulty,
+            "solved": int(solved_value)
+        })
+
+    if not records:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(records)
+
+    result = []
+
+    # Group problems by topic
+    for topic, group in df.groupby("topic"):
+
+        row = {
+            "user_id": user_id,
+            "topic": topic,
+            "attempted": len(group),
+            "solved": int(group["solved"].sum())
+        }
+
+        # Calculate difficulty-wise statistics
+        for difficulty in ["easy", "medium", "hard"]:
+
+            difficulty_data = group[
+                group["difficulty"] == difficulty
+            ]
+
+            row[f"{difficulty}_attempted"] = len(
+                difficulty_data
+            )
+
+            row[f"{difficulty}_solved"] = int(
+                difficulty_data["solved"].sum()
+            )
+
+        result.append(row)
+
+    return pd.DataFrame(result)
+
+
+# ==========================================
+# 5. ANALYSE ONE TOPIC
+# ==========================================
+
 def analyse_topic(row):
 
     attempted = int(row["attempted"])
     solved = int(row["solved"])
 
     success_rate = calculate_success_rate(
-        solved,
-        attempted
+        solved, attempted
     )
 
-    # Avoid judging topics with insufficient data
     if attempted < 5:
 
         status = "Need More Practice Data"
-
         difficulty = "Easy"
-
         weekly_problems = 3
 
         reason = (
@@ -150,9 +223,7 @@ def analyse_topic(row):
     elif success_rate < 80:
 
         status = "Keep Practising"
-
         difficulty = "Medium"
-
         weekly_problems = 2
 
         reason = (
@@ -163,9 +234,7 @@ def analyse_topic(row):
     else:
 
         status = "Strong Topic"
-
         difficulty = "Hard"
-
         weekly_problems = 2
 
         reason = (
@@ -185,7 +254,10 @@ def analyse_topic(row):
     }
 
 
-# 5. Generate recommendations for one user
+# ==========================================
+# 6. GENERATE RECOMMENDATIONS
+# ==========================================
+
 def generate_recommendations(data, user_id):
 
     user_data = data[
@@ -205,8 +277,6 @@ def generate_recommendations(data, user_id):
 
         recommendations.append(result)
 
-    # Prioritise topics needing improvement,
-    # followed by topics with insufficient data.
     priority = {
         "Needs Improvement": 0,
         "Need More Practice Data": 1,
@@ -224,7 +294,30 @@ def generate_recommendations(data, user_id):
     return recommendations
 
 
-# 6. Display recommendations
+# ==========================================
+# 7. GENERATE DYNAMIC USER RECOMMENDATIONS
+# ==========================================
+
+def generate_user_recommendations(problems, user_id):
+
+    data = prepare_user_topic_data(
+        problems,
+        user_id
+    )
+
+    if data.empty:
+        return []
+
+    return generate_recommendations(
+        data,
+        user_id
+    )
+
+
+# ==========================================
+# 8. DISPLAY RECOMMENDATIONS
+# ==========================================
+
 def display_recommendations(recommendations, user_id):
 
     print("\nCODEPULSE PERSONALIZED RECOMMENDATIONS")
@@ -235,9 +328,7 @@ def display_recommendations(recommendations, user_id):
     for item in recommendations:
 
         print("\nTopic:", item["topic"])
-
         print("Attempts:", item["attempted"])
-
         print("Solved:", item["solved"])
 
         print(
@@ -276,7 +367,10 @@ def display_recommendations(recommendations, user_id):
     print("\nRecommendation generation completed!")
 
 
-# 7. Main execution
+# ==========================================
+# 9. MAIN EXECUTION - CSV TESTING
+# ==========================================
+
 if __name__ == "__main__":
 
     print("Loading topic performance dataset...")

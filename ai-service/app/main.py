@@ -9,6 +9,9 @@ from app.schemas.ml_prediction import (
     WeeklyPredictionRequest,
     WeeklyPredictionResponse,
 )
+from app.schemas.topic_recommendation import (
+    TopicRecommendationRequest,
+)
 from app.schemas.ml_streak_prediction import (
     MLStreakPredictionRequest,
     MLStreakPredictionResponse,
@@ -115,20 +118,32 @@ def predict_weekly_problems(data: WeeklyPredictionRequest):
     return predict_next_week(data)
 
 
-@app.get("/ai/topic-recommendations/{user_id}")
-def topic_recommendations(user_id: int):
+
+@app.post("/ai/topic-recommendations")
+def topic_recommendations(data: TopicRecommendationRequest):
+
     try:
-        return get_topic_recommendations(user_id)
-    except ValueError as error:
-        raise HTTPException(
-            status_code=404,
-            detail=str(error),
+
+        problems = [
+            problem.model_dump()
+            for problem in data.problems
+        ]
+
+        return get_topic_recommendations(
+            data.user_id,
+            problems
         )
 
+    except ValueError as error:
 
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
 @app.post(
     "/ai/ml-streak-risk",
     response_model=MLStreakPredictionResponse,
 )
 def ml_streak_prediction(data: MLStreakPredictionRequest):
     return predict_ml_streak_risk(data)
+
