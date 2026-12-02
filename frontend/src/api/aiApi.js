@@ -12,8 +12,8 @@ const aiApi={
         apiClient.post("/api/v1/ai/recommendations", data),
     getWeeklyPrediction: (data) =>
         apiClient.post("/api/v1/ai/predict-next-week", data),
-    getTopicRecommendations: (userId) =>
-        apiClient.get(`/api/v1/ai/topic-recommendations/${userId}`),
+    getTopicRecommendations: () =>
+    apiClient.get("/api/v1/ai/topic-recommendations"),
     getMLStreakRisk: (data) =>
         apiClient.post("/api/v1/ai/ml-streak-risk", data)
 };

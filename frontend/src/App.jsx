@@ -1,7 +1,9 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import DashboardLayout from "./components/DashboardLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
+
 import AddProblem from "./pages/AddProblem";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -12,56 +14,51 @@ import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
 import AIInsights from "./pages/AIInsights";
+import AiTest from "./pages/AiTest";
+import TopicRecommendations from "./pages/TopicRecommendation";
 function App() {
+
     return (
         <BrowserRouter>
             <Routes>
+
                 {/* Public Routes */}
                 <Route path="/" element={<Navigate to="/login" replace />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
 
-                {/* Protected Routes wrapped with DashboardLayout and ProtectedRoute */}
-               <Route element={<ProtectedRoute />}>
+                {/* Protected Routes */}
+                <Route element={<ProtectedRoute />}>
 
-    <Route element={<DashboardLayout />}>
+                    <Route element={<DashboardLayout />}>
 
-        <Route
-            path="/dashboard"
-            element={<Dashboard />}
-        />
-        <Route
-            path="/ai-insights"
-            element={<AIInsights />}
-        />
-        <Route
-            path="/problems"
-            element={<Problems />}
-        />
+                        <Route path="/dashboard" element={<Dashboard />} />
 
-        <Route
-            path="/weekly"
-            element={<WeeklyGraph />}
-        />
+                        <Route path="/ai-insights" element={<AIInsights />} />
 
-        <Route
-            path="/leaderboard"
-            element={<Leaderboard />}
-        />
+                        <Route path="/ai-test" element={<AiTest />} />
 
-        <Route
-            path="/profile"
-            element={<Profile />}
-        />
+                        <Route path="/problems" element={<Problems />} />
 
-        <Route
-            path="/add-problem"
-            element={<AddProblem />}
-        />
+                        <Route path="/weekly" element={<WeeklyGraph />} />
 
-    </Route>
+                        <Route path="/leaderboard" element={<Leaderboard />} />
 
-</Route>
+                        <Route path="/profile" element={<Profile />} />
+
+                        <Route path="/add-problem" element={<AddProblem />} />
+
+                    </Route>
+
+                </Route>
+
+                {/* Not Found */}
+                <Route path="*" element={<NotFound />} />
+                <Route
+    path="/topic-recommendations"
+    element={<TopicRecommendations />}
+/>
+
             </Routes>
         </BrowserRouter>
     );

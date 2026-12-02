@@ -1,0 +1,142 @@
+
+/* =================================
+   AI TOPIC RECOMMENDATIONS
+================================= */
+
+.topic-recommendations {
+    min-height: 100vh;
+    padding: 35px 40px;
+    background: #f5f6ff;
+    color: #252344;
+}
+
+/* Page Heading */
+
+.topic-recommendations h1 {
+    margin: 0;
+    color: #262145;
+    font-size: 30px;
+    font-weight: 800;
+}
+
+.topic-recommendations > p {
+    margin: 10px 0 28px;
+    color: #85839d;
+    font-size: 15px;
+}
+
+/* Recommendation JSON Preview */
+
+.topic-recommendations pre {
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 25px;
+    background: white;
+    border: 1px solid #ece9f8;
+    border-radius: 16px;
+    box-shadow: 0 8px 30px rgba(65, 48, 120, 0.06);
+    color: #51427e;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+/* Loading */
+
+.topic-loading {
+    min-height: 65vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 25px;
+    background: #f5f6ff;
+}
+
+.topic-loading h2 {
+    color: #6949dc;
+    font-size: 23px;
+    font-weight: 750;
+}
+
+.topic-loading p {
+    color: #89869f;
+    font-size: 14px;
+}
+
+/* Loading Spinner */
+
+.topic-loading::before {
+    content: "";
+    width: 45px;
+    height: 45px;
+    margin-bottom: 20px;
+    border: 4px solid #e7e0ff;
+    border-top-color: #7654e9;
+    border-radius: 50%;
+    animation: topicSpin 0.8s linear infinite;
+}
+
+@keyframes topicSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Error */
+
+.topic-error {
+    max-width: 550px;
+    margin: 100px auto;
+    padding: 35px;
+    text-align: center;
+    background: white;
+    border: 1px solid #f5dede;
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(65, 48, 120, 0.06);
+}
+
+.topic-error h2 {
+    color: #d64c5c;
+    font-size: 21px;
+}
+
+.topic-error p {
+    color: #85839d;
+    font-size: 14px;
+    margin-bottom: 22px;
+}
+
+.topic-error button {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #7554e8, #9274f5);
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.3s ease;
+}
+
+.topic-error button:hover {
+    transform: translateY(-2px);
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+    .topic-recommendations {
+        padding: 25px 18px;
+    }
+
+    .topic-recommendations h1 {
+        font-size: 25px;
+    }
+
+    .topic-recommendations pre {
+        padding: 17px;
+        font-size: 12px;
+    }
+}

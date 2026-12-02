@@ -1,38 +1,207 @@
+import { useEffect, useState } from "react";
+
 import WeeklyChart from "../components/WeeklyCharts";
+import statsApi from "../api/statsApi";
+import { getCurrentUsername } from "../utils/userUtils";
+import "./Dashboard.css";
+
+const WEEKLY_GOAL = 20;
+const XP_PER_LEVEL = 250;
+
 function Dashboard() {
 
-    const stats = [
+    const [stats, setStats] = useState(null);
+
+    const [weeklyData, setWeeklyData] = useState([]);
+
+    const [loading, setLoading] = useState(true);
+
+    const [error, setError] = useState("");
+
+    const username = getCurrentUsername();
+
+    const fetchDashboardData = async () => {
+
+        try {
+
+            setLoading(true);
+            setError("");
+
+            if (!username) {
+                throw new Error("Please login to view your dashboard.");
+            }
+
+            const [statsResponse, weeklyResponse] =
+                await Promise.all([
+
+                    statsApi.getStats(username),
+
+                    statsApi.getWeeklyProgress(username)
+
+                ]);
+
+            setStats(statsResponse.data || {});
+
+            setWeeklyData(
+                Array.isArray(weeklyResponse.data)
+                    ? weeklyResponse.data
+                    : []
+            );
+
+        } catch (err) {
+
+            console.error("Dashboard error:", err);
+
+            setError(
+                err.response?.data?.message ||
+                err.message ||
+                "Unable to load dashboard data."
+            );
+
+        } finally {
+
+            setLoading(false);
+
+        }
+    };
+
+    useEffect(() => {
+
+        fetchDashboardData();
+
+    }, []);
+
+    // Loading state
+
+    if (loading) {
+
+        return (
+
+            <div className="dashboard-loading">
+
+                <div className="dashboard-spinner"></div>
+
+                <h3>Loading your coding journey...</h3>
+
+                <p>Fetching your latest statistics.</p>
+
+            </div>
+
+        );
+    }
+
+    // Error state
+
+    if (error) {
+
+        return (
+
+            <div className="dashboard-error">
+
+                <h3>Unable to load dashboard</h3>
+
+                <p>{error}</p>
+
+                <button onClick={fetchDashboardData}>
+                    Try Again
+                </button>
+
+            </div>
+
+        );
+    }
+
+    // Actual database statistics
+
+    const total = Number(stats?.totalProblemsSolved || 0);
+
+    const easy = Number(stats?.easyCount || 0);
+
+    const medium = Number(stats?.mediumCount || 0);
+
+    const hard = Number(stats?.hardCount || 0);
+
+    const xp = Number(stats?.xp || 0);
+
+    // Difficulty percentages
+
+    const getPercentage = (value) => {
+
+        return total === 0
+            ? 0
+            : Math.round((value / total) * 100);
+
+    };
+
+    // Weekly progress
+
+    const weeklyTotal = weeklyData.reduce(
+        (sum, item) => sum + Number(item.problemSolved || 0),
+        0
+    );
+
+    const remaining = Math.max(
+        WEEKLY_GOAL - weeklyTotal,
+        0
+    );
+
+    const weeklyPercentage = Math.min(
+        (weeklyTotal / WEEKLY_GOAL) * 100,
+        100
+    );
+
+    // XP level calculation
+
+    const level = Math.floor(xp / XP_PER_LEVEL) + 1;
+
+    const currentLevelXP = xp % XP_PER_LEVEL;
+
+    const nextLevelXP = level * XP_PER_LEVEL;
+
+    const xpPercentage = (
+        currentLevelXP / XP_PER_LEVEL
+    ) * 100;
+
+    // Statistics cards
+
+    const statsCards = [
+
         {
             title: "Problems Solved",
-            value: 125,
-            subtitle: "+12 this week",
+            value: total,
+            subtitle: "Total coding achievements",
             icon: "✓",
             type: "purple"
         },
+
         {
             title: "Easy",
-            value: 65,
-            subtitle: "52% of solved",
+            value: easy,
+            subtitle: `${getPercentage(easy)}% of solved`,
             icon: "E",
             type: "green"
         },
+
         {
             title: "Medium",
-            value: 45,
-            subtitle: "36% of solved",
+            value: medium,
+            subtitle: `${getPercentage(medium)}% of solved`,
             icon: "M",
             type: "orange"
         },
+
         {
             title: "Hard",
-            value: 15,
-            subtitle: "12% of solved",
+            value: hard,
+            subtitle: `${getPercentage(hard)}% of solved`,
             icon: "H",
             type: "red"
         }
+
     ];
 
     return (
+
         <div className="dashboard-page">
 
             {/* HERO SECTION */}
@@ -42,8 +211,11 @@ function Dashboard() {
                 <div className="hero-content">
 
                     <div className="hero-badge">
+
                         <span className="pulse-dot"></span>
+
                         CODING JOURNEY
+
                     </div>
 
                     <h1>
@@ -56,22 +228,38 @@ function Dashboard() {
                         keep learning, and keep growing.
                     </p>
 
+                    {/* Weekly goal */}
+
                     <div className="hero-progress">
 
                         <div className="progress-info">
+
                             <span>Weekly Goal</span>
-                            <strong>12 / 20 problems</strong>
+
+                            <strong>
+                                {weeklyTotal} / {WEEKLY_GOAL} problems
+                            </strong>
+
                         </div>
 
                         <div className="progress-track">
+
                             <div
                                 className="progress-fill"
-                                style={{ width: "60%" }}
+                                style={{
+                                    width: `${weeklyPercentage}%`
+                                }}
                             ></div>
+
                         </div>
 
                         <small>
-                            8 more problems to complete your goal
+
+                            {remaining === 0
+                                ? "Amazing! Weekly goal completed 🎉"
+                                : `${remaining} more problems to complete your goal`
+                            }
+
                         </small>
 
                     </div>
@@ -81,6 +269,7 @@ function Dashboard() {
                 <div className="hero-graphic">
 
                     <div className="orbit orbit-one"></div>
+
                     <div className="orbit orbit-two"></div>
 
                     <div className="code-symbol">
@@ -88,11 +277,11 @@ function Dashboard() {
                     </div>
 
                     <div className="floating-card card-one">
-                        ⚡ +40 XP
+                        ⚡ {xp.toLocaleString()} XP
                     </div>
 
                     <div className="floating-card card-two">
-                        🔥 7 day streak
+                        🏆 Level {level}
                     </div>
 
                 </div>
@@ -105,15 +294,20 @@ function Dashboard() {
             <section className="dashboard-section">
 
                 <div className="section-heading">
+
                     <div>
                         <h2>Your Progress</h2>
-                        <p>Your coding performance at a glance.</p>
+
+                        <p>
+                            Your actual coding performance at a glance.
+                        </p>
                     </div>
+
                 </div>
 
                 <div className="stats-grid">
 
-                    {stats.map((stat) => (
+                    {statsCards.map((stat) => (
 
                         <div
                             className={`stat-card ${stat.type}`}
@@ -133,7 +327,7 @@ function Dashboard() {
                             </div>
 
                             <div className="stat-value">
-                                {stat.value}
+                                {stat.value.toLocaleString()}
                             </div>
 
                             <div className="stat-subtitle">
@@ -149,7 +343,7 @@ function Dashboard() {
             </section>
 
 
-            {/* BOTTOM ANALYTICS */}
+            {/* XP AND WEEKLY CONSISTENCY */}
 
             <section className="analytics-grid">
 
@@ -158,104 +352,160 @@ function Dashboard() {
                 <div className="analytics-card xp-card">
 
                     <div className="analytics-header">
+
                         <div>
+
                             <h3>⚡ XP Progress</h3>
-                            <p>Level 8 Developer</p>
+
+                            <p>Level {level} Developer</p>
+
                         </div>
 
                         <span className="level-badge">
-                            LVL 8
+                            LVL {level}
                         </span>
+
                     </div>
 
                     <div className="xp-number">
-                        1,850 XP
+
+                        {xp.toLocaleString()} XP
+
                     </div>
 
                     <div className="xp-track">
+
                         <div
                             className="xp-fill"
-                            style={{ width: "74%" }}
+                            style={{
+                                width: `${xpPercentage}%`
+                            }}
                         ></div>
+
                     </div>
 
                     <div className="xp-footer">
-                        <span>1,850</span>
-                        <span>2,500 XP</span>
+
+                        <span>
+                            {currentLevelXP} XP
+                        </span>
+
+                        <span>
+                            {XP_PER_LEVEL} XP
+                        </span>
+
                     </div>
+
+                    <p className="xp-next-level">
+
+                        {XP_PER_LEVEL - currentLevelXP} XP
+                        remaining for Level {level + 1}
+
+                    </p>
 
                 </div>
 
 
-                {/* STREAK CARD */}
+                {/* WEEKLY CONSISTENCY CARD */}
 
                 <div className="analytics-card streak-card">
 
                     <div className="analytics-header">
+
                         <div>
-                            <h3>🔥 Coding Streak</h3>
-                            <p>Consistency is power</p>
+
+                            <h3>🔥 Weekly Consistency</h3>
+
+                            <p>Your active coding days</p>
+
                         </div>
 
                         <div className="streak-number">
-                            7
+
+                            {
+                                weeklyData.filter(
+                                    item =>
+                                        Number(item.problemSolved) > 0
+                                ).length
+                            }
+
                         </div>
+
                     </div>
 
                     <div className="streak-days">
 
-                        <div className="streak-day completed">
-                            <span>M</span>
-                            ✓
-                        </div>
+                        {[
+                            "Mon", "Tue", "Wed", "Thu",
+                            "Fri", "Sat", "Sun"
+                        ].map((day, index) => {
 
-                        <div className="streak-day completed">
-                            <span>T</span>
-                            ✓
-                        </div>
+                            const record = weeklyData.find(item => {
 
-                        <div className="streak-day completed">
-                            <span>W</span>
-                            ✓
-                        </div>
+                                const date = new Date(item.date + "T00:00:00");
 
-                        <div className="streak-day completed">
-                            <span>T</span>
-                            ✓
-                        </div>
+                                const weekday = date.getDay();
 
-                        <div className="streak-day completed">
-                            <span>F</span>
-                            ✓
-                        </div>
+                                const dayIndex = weekday === 0
+                                    ? 6
+                                    : weekday - 1;
 
-                        <div className="streak-day completed">
-                            <span>S</span>
-                            ✓
-                        </div>
+                                return dayIndex === index;
 
-                        <div className="streak-day today">
-                            <span>S</span>
-                            🔥
-                        </div>
+                            });
+
+                            const completed =
+                                Number(record?.problemSolved || 0) > 0;
+
+                            return (
+
+                                <div
+                                    className={`streak-day ${
+                                        completed ? "completed" : ""
+                                    }`}
+                                    key={day}
+                                >
+
+                                    <span>
+                                        {day.charAt(0)}
+                                    </span>
+
+                                    {completed ? "✓" : "–"}
+
+                                </div>
+
+                            );
+
+                        })}
 
                     </div>
 
                     <p className="streak-message">
-                        Amazing! Don't break your streak today.
+
+                        {weeklyTotal > 0
+                            ? `You've solved ${weeklyTotal} problems this week. Keep going!`
+                            : "Start solving problems to build your weekly consistency."
+                        }
+
                     </p>
 
                 </div>
 
             </section>
+
+
+            {/* WEEKLY CHART */}
+
             <section className="dashboard-charts">
 
-    <WeeklyChart />
+                <WeeklyChart weeklyData={weeklyData} />
 
-</section>
+            </section>
 
         </div>
+
     );
+
 }
 
 export default Dashboard;

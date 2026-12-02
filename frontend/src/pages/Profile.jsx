@@ -18,6 +18,7 @@ function Profile() {
         <div className="profile-page">
 
             {/* Profile Header */}
+            
 
             <section className="profile-header">
 

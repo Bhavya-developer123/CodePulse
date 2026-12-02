@@ -52,7 +52,9 @@ function Navbar() {
                 >
                     Leaderboard
                 </NavLink>
-
+                <NavLink to="/topic-recommendations">
+    Topic Recommendations
+</NavLink>
                 <NavLink
                     to="/profile"
                     className={getNavLinkClass}
