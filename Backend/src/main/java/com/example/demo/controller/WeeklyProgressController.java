@@ -4,22 +4,26 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.example.demo.entity.WeeklyProgress;
 import com.example.demo.service.WeeklyProgressService;
 
 @RestController
 @RequestMapping("/weekly-progress")
-@PreAuthorize("@authorizationService.isOwnerOrAdmin(authentication,#username)")
+@PreAuthorize(
+    "@authorizationService.isOwnerOrAdmin(authentication,#username)"
+)
+
 public class WeeklyProgressController {
+
     @Autowired
-    WeeklyProgressService weeklyProgressService;
+    private WeeklyProgressService weeklyProgressService;
+
     @GetMapping("/{username}")
-    public List<WeeklyProgress>getWeeeklyProgress(@PathVariable String username){
+    public List<WeeklyProgress> getWeeklyProgress(
+            @PathVariable String username) {
+
         return weeklyProgressService.getWeeklyProgress(username);
     }
 }

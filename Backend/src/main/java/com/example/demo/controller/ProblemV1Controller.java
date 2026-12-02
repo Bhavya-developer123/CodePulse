@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -47,19 +46,14 @@ public class ProblemV1Controller {
 
     @GetMapping("/user/{username}")
     @PreAuthorize("@authorizationService.isOwnerOrAdmin(authentication, #username)")
-    public ResponseEntity<List<Problem>> getProblemsByUsername(@PathVariable("username") String username) {
-        return ResponseEntity.ok(problemService.getByUsername(username));
-    }
+public List<Problem> getByUserId(@PathVariable int userId) {
+    return problemService.getByUserId(userId);
+}
 
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteProblemById(@PathVariable int id) {
         problemService.deleteProblem(id);
         return ResponseEntity.ok("Problem deleted successfully");
-    }
-
-    @PutMapping("/{id}")
-    public ResponseEntity<Problem> updateProblemById(@PathVariable int id, @RequestBody Problem problem) {
-        return ResponseEntity.ok(problemService.updateProblem(id, problem));
     }
 
     @GetMapping("/paged")
@@ -109,4 +103,5 @@ public class ProblemV1Controller {
             @RequestParam(defaultValue = "asc") String direction) {
         return ResponseEntity.ok(problemService.queryProblems(title, difficulty, topic, platform, page, size, sortBy, direction));
     }
+    
 }

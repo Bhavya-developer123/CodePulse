@@ -1,3 +1,4 @@
+
 package com.example.demo.service;
 
 import org.springframework.security.core.Authentication;
@@ -11,17 +12,28 @@ import lombok.RequiredArgsConstructor;
 @Service("authorizationService")
 @RequiredArgsConstructor
 public class AuthorizationService {
+
     private final UserRepository userRepository;
-    public boolean isOwnerOrAdmin(Authentication authentication,String username){
-        String email=authentication.getName();
-        User user=userRepository.findByEmail(email).orElse(null);
-        if(user==null){
+
+    public boolean isOwnerOrAdmin(Authentication authentication, String username) {
+
+        if (authentication == null || !authentication.isAuthenticated()) {
             return false;
         }
-        if("ADMIN".equals(user.getRole())){
+
+        String email = authentication.getName();
+
+        User user = userRepository.findByEmail(email).orElse(null);
+
+        if (user == null) {
+            return false;
+        }
+
+        if ("ADMIN".equals(user.getRole())) {
             return true;
         }
-        return user.getName().equalsIgnoreCase(username);
+
+        // Compare email with email, not name with email
+        return user.getEmail().equalsIgnoreCase(username);
     }
-    
 }

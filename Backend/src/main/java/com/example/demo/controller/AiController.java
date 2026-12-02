@@ -58,12 +58,11 @@ public class AiController {
         return aiService.getWeeklyPrediction(request);
     }
 
-    @GetMapping("/topic-recommendations/{userId}")
-    public Map<?, ?> topicRecommendations(
-        @PathVariable int userId
-    ) {
-        return aiService.getTopicRecommendations(userId);
-    }
+    @GetMapping("/topic-recommendations")
+public Map<?, ?> topicRecommendations() {
+
+    return aiService.getTopicRecommendations();
+}
 
     @PostMapping("/ml-streak-risk")
     public MLStreakPredictionResponse mlStreakRisk(

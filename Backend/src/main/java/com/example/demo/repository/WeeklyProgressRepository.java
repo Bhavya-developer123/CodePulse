@@ -12,5 +12,9 @@ public interface WeeklyProgressRepository extends JpaRepository<WeeklyProgress,I
 	WeeklyProgress findByUsernameAndDate(String username, LocalDate today);
 
     List<WeeklyProgress> findByUsername(String username);
-    
+    List<WeeklyProgress> findByUsernameAndDateBetweenOrderByDateAsc(
+            String username,
+            LocalDate startDate,
+            LocalDate endDate
+    );
 }

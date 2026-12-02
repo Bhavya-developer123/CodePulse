@@ -1,55 +1,64 @@
+
+import { useEffect, useState } from "react";
+import leaderboardApi from "../api/leaderboardApi";
+
+
 function Leaderboard() {
 
-    const leaderboard = [
-        {
-            rank: 1,
-            username: "Rahul",
-            xp: 2450,
-            solved: 125
-        },
-        {
-            rank: 2,
-            username: "Ananya",
-            xp: 2280,
-            solved: 118
-        },
-        {
-            rank: 3,
-            username: "Kiran",
-            xp: 2100,
-            solved: 109
-        },
-        {
-            rank: 4,
-            username: "Bhavya",
-            xp: 1950,
-            solved: 98
-        },
-        {
-            rank: 5,
-            username: "Priya",
-            xp: 1820,
-            solved: 92
-        },
-        {
-            rank: 6,
-            username: "Arjun",
-            xp: 1740,
-            solved: 87
-        },
-        {
-            rank: 7,
-            username: "Sneha",
-            xp: 1650,
-            solved: 81
-        },
-        {
-            rank: 8,
-            username: "Vijay",
-            xp: 1530,
-            solved: 76
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const fetchLeaderboard = async () => {
+        try {
+            setLoading(true);
+            setError("");
+
+            const response =
+                await leaderboardApi.getLeaderboard();
+
+            setData(response.data);
+
+        } catch (err) {
+            console.error("Leaderboard error:", err);
+
+            setError(
+                err.response?.data?.message ||
+                "Unable to load leaderboard."
+            );
+
+        } finally {
+            setLoading(false);
         }
-    ];
+    };
+
+    useEffect(() => {
+        fetchLeaderboard();
+    }, []);
+
+    if (loading) {
+        return (
+            <div className="leaderboard-page">
+                <h2>Loading leaderboard...</h2>
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div className="leaderboard-page">
+                <h2>Unable to load leaderboard</h2>
+                <p>{error}</p>
+                <button onClick={fetchLeaderboard}>
+                    Try Again
+                </button>
+            </div>
+        );
+    }
+
+    const leaderboard = data?.leaderboard || [];
+
+    const topThree = leaderboard.slice(0, 3);
 
     return (
         <div className="leaderboard-page">
@@ -76,76 +85,79 @@ function Leaderboard() {
 
             </section>
 
+            {/* Top Three */}
 
-            {/* Top 3 */}
+            <section className="top-three">
 
-           <section className="top-three">
+                {topThree.map((user) => (
 
-    {leaderboard.slice(0, 3).map((user) => (
+                    <div
+                        className={`top-user rank-${user.rank}`}
+                        key={user.rank}
+                    >
 
-        <div
-            className={`top-user rank-${user.rank}`}
-            key={user.rank}
-        >
+                        <div className="top-rank">
+                            {user.rank === 1 && "🥇"}
+                            {user.rank === 2 && "🥈"}
+                            {user.rank === 3 && "🥉"}
+                        </div>
 
-            <div className="top-rank">
-                {user.rank === 1 && "🥇"}
-                {user.rank === 2 && "🥈"}
-                {user.rank === 3 && "🥉"}
-            </div>
+                        <div className="top-avatar">
+                            {user.username.charAt(0).toUpperCase()}
+                        </div>
 
-            <div className="top-avatar">
-                {user.username.charAt(0)}
-            </div>
+                        <h2>{user.username}</h2>
 
-            <h2>{user.username}</h2>
+                        <span className="top-position">
+                            Rank #{user.rank}
+                        </span>
 
-            <span className="top-position">
-                Rank #{user.rank}
-            </span>
+                        <p>
+                            {user.solved} Problems Solved
+                        </p>
 
-            <p>
-                {user.solved} Problems Solved
-            </p>
+                        <div className="top-xp">
+                            <span>⚡</span>
+                            {user.xp} XP
+                        </div>
 
-            <div className="top-xp">
-                <span>⚡</span>
-                {user.xp} XP
-            </div>
+                    </div>
 
-        </div>
+                ))}
 
-    ))}
-
-</section>
-
+            </section>
 
             {/* Leaderboard Table */}
 
             <section className="leaderboard-card">
+
                 <div className="leaderboard-summary">
 
-    <div className="summary-item">
-        <span>Total Users</span>
-        <strong>{leaderboard.length}</strong>
-    </div>
+                    <div className="summary-item">
+                        <span>Total Users</span>
+                        <strong>{data?.totalUsers || 0}</strong>
+                    </div>
 
-    <div className="summary-item">
-        <span>Your Rank</span>
-        <strong>#4</strong>
-    </div>
+                    <div className="summary-item">
+                        <span>Your Rank</span>
+                        <strong>
+                            {data?.yourRank
+                                ? `#${data.yourRank}`
+                                : "—"}
+                        </strong>
+                    </div>
 
-    <div className="summary-item">
-        <span>Your XP</span>
-        <strong>1950</strong>
-    </div>
+                    <div className="summary-item">
+                        <span>Your XP</span>
+                        <strong>{data?.yourXp || 0}</strong>
+                    </div>
 
-    <div className="summary-item">
-        <span>Problems Solved</span>
-        <strong>98</strong>
-    </div>
+                    <div className="summary-item">
+                        <span>Problems Solved</span>
+                        <strong>{data?.yourSolved || 0}</strong>
+                    </div>
 
-</div>
+                </div>
 
                 <div className="leaderboard-table-header">
 
@@ -159,37 +171,33 @@ function Leaderboard() {
 
                 </div>
 
-
                 <div className="leaderboard-table-wrapper">
 
                     <table className="leaderboard-table">
 
                         <thead>
-
                             <tr>
                                 <th>Rank</th>
                                 <th>User</th>
                                 <th>XP</th>
                                 <th>Problems Solved</th>
                             </tr>
-
                         </thead>
 
                         <tbody>
 
                             {leaderboard.map((user) => (
 
-    <tr
-        key={user.rank}
-        className={
-            user.username === "Bhavya"
-                ? "current-user-row"
-                : ""
-        }
-    >
+                                <tr
+                                    key={user.rank}
+                                    className={
+                                        user.currentUser
+                                            ? "current-user-row"
+                                            : ""
+                                    }
+                                >
 
                                     <td>
-
                                         <span
                                             className={
                                                 user.rank <= 3
@@ -199,50 +207,51 @@ function Leaderboard() {
                                         >
                                             #{user.rank}
                                         </span>
-
                                     </td>
 
                                     <td>
-
                                         <div className="leaderboard-user">
 
                                             <div className="user-avatar">
-                                                {user.username.charAt(0)}
+                                                {user.username.charAt(0).toUpperCase()}
                                             </div>
 
                                             <span>
-    {user.username}
+                                                {user.username}
 
-    {user.username === "Bhavya" && (
-        <span className="you-badge">
-            You
-        </span>
-    )}
-</span>
+                                                {user.currentUser && (
+                                                    <span className="you-badge">
+                                                        You
+                                                    </span>
+                                                )}
+                                            </span>
 
                                         </div>
-
                                     </td>
 
                                     <td>
-
                                         <span className="xp-value">
                                             ⚡ {user.xp}
                                         </span>
-
                                     </td>
 
                                     <td>
-
                                         <span className="solved-value">
                                             {user.solved}
                                         </span>
-
                                     </td>
 
                                 </tr>
 
                             ))}
+
+                            {leaderboard.length === 0 && (
+                                <tr>
+                                    <td colSpan="4">
+                                        No users found.
+                                    </td>
+                                </tr>
+                            )}
 
                         </tbody>
 

@@ -1,14 +1,117 @@
-function WeeklyGraph() {
+import { useEffect, useState } from "react";
+import statsApi from "../api/statsApi";
+import { getCurrentUsername } from "../utils/userUtils";
 
-    const weeklyData = [
-        { day: "Mon", solved: 3 },
-        { day: "Tue", solved: 5 },
-        { day: "Wed", solved: 2 },
-        { day: "Thu", solved: 6 },
-        { day: "Fri", solved: 4 },
-        { day: "Sat", solved: 7 },
-        { day: "Sun", solved: 3 }
-    ];
+function WeeklyGraph() {
+    const [weeklyData, setWeeklyData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const username = getCurrentUsername();
+
+    const fetchWeeklyData = async () => {
+        try {
+            setLoading(true);
+            setError("");
+
+            if (!username) {
+                throw new Error("Please login to view weekly progress.");
+            }
+
+            const response = await statsApi.getWeeklyProgress(username);
+
+            const records = Array.isArray(response.data)
+                ? response.data
+                : [];
+
+            // Generate Monday through Sunday for the current week.
+            const today = new Date();
+            const monday = new Date(
+                today.getFullYear(),
+                today.getMonth(),
+                today.getDate()
+            );
+
+            const dayOfWeek = monday.getDay();
+            monday.setDate(
+                monday.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1)
+            );
+
+            const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+            const formattedData = days.map((day, index) => {
+                const date = new Date(monday);
+                date.setDate(monday.getDate() + index);
+
+                const dateKey = [
+                    date.getFullYear(),
+                    String(date.getMonth() + 1).padStart(2, "0"),
+                    String(date.getDate()).padStart(2, "0")
+                ].join("-");
+
+                const record = records.find(
+                    item => item.date === dateKey
+                );
+
+                return {
+                    day,
+                    date: dateKey,
+                    solved: Number(record?.problemSolved || 0)
+                };
+            });
+
+            setWeeklyData(formattedData);
+        } catch (err) {
+            console.error("Weekly progress error:", err);
+
+            setError(
+                err.response?.data?.message ||
+                err.message ||
+                "Unable to load weekly progress."
+            );
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchWeeklyData();
+    }, []);
+
+    if (loading) {
+        return (
+            <div className="weekly-page">
+                <section className="weekly-header">
+                    <div>
+                        <span className="weekly-badge">
+                            WEEKLY PROGRESS
+                        </span>
+                        <h1>Weekly Progress</h1>
+                        <p>Loading your coding activity...</p>
+                    </div>
+                </section>
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div className="weekly-page">
+                <section className="weekly-header">
+                    <div>
+                        <span className="weekly-badge">
+                            WEEKLY PROGRESS
+                        </span>
+                        <h1>Weekly Progress</h1>
+                        <p>{error}</p>
+                        <button onClick={fetchWeeklyData}>
+                            Try Again
+                        </button>
+                    </div>
+                </section>
+            </div>
+        );
+    }
 
     const totalSolved = weeklyData.reduce(
         (total, item) => total + item.solved,
@@ -23,11 +126,7 @@ function WeeklyGraph() {
 
     return (
         <div className="weekly-page">
-
-            {/* Header */}
-
             <section className="weekly-header">
-
                 <div>
                     <span className="weekly-badge">
                         WEEKLY PROGRESS
@@ -43,83 +142,45 @@ function WeeklyGraph() {
                 <div className="weekly-icon">
                     📈
                 </div>
-
             </section>
-
-
-            {/* Summary Cards */}
 
             <section className="weekly-summary">
-
                 <div className="weekly-summary-card">
-
-                    <span>
-                        Problems This Week
-                    </span>
-
-                    <strong>
-                        {totalSolved}
-                    </strong>
-
+                    <span>Problems This Week</span>
+                    <strong>{totalSolved}</strong>
                 </div>
 
-
                 <div className="weekly-summary-card">
-
-                    <span>
-                        Most Productive Day
-                    </span>
-
+                    <span>Most Productive Day</span>
                     <strong>
-                        {highestDay.day}
+                        {totalSolved === 0 ? "—" : highestDay.day}
                     </strong>
-
                 </div>
 
-
                 <div className="weekly-summary-card">
-
-                    <span>
-                        Best Day Problems
-                    </span>
-
+                    <span>Best Day Problems</span>
                     <strong>
-                        {highestDay.solved}
+                        {totalSolved === 0 ? 0 : highestDay.solved}
                     </strong>
-
                 </div>
-
             </section>
 
-
-            {/* Graph */}
-
             <section className="weekly-chart-card">
-
                 <div className="weekly-chart-header">
-
                     <div>
-                        <h2>
-                            Problems Solved
-                        </h2>
-
+                        <h2>Problems Solved</h2>
                         <p>
-                            Your coding activity for the last 7 days.
+                            Your coding activity for the current week.
                         </p>
                     </div>
-
                 </div>
 
-
                 <div className="weekly-chart">
-
-                    {weeklyData.map((item) => (
-
+                    {weeklyData.map(item => (
                         <div
                             className="chart-column"
-                            key={item.day}
+                            key={item.date}
                         >
-
                             <div className="chart-value">
                                 {item.solved}
                             </div>
@@ -127,22 +188,17 @@ function WeeklyGraph() {
                             <div
                                 className="chart-bar"
                                 style={{
-                                    height: `${item.solved * 35}px`
+                                    height: `${Math.max(item.solved * 35, 4)}px`
                                 }}
-                            ></div>
+                            />
 
                             <span className="chart-day">
                                 {item.day}
                             </span>
-
                         </div>
-
                     ))}
-
                 </div>
-
             </section>
-
         </div>
     );
 }

@@ -1,3 +1,4 @@
+
 package com.example.demo.service;
 
 import java.util.List;
@@ -11,14 +12,18 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.demo.dto.ProblemResponseDto;
+import com.example.demo.dto.ProblemUpdateRequestDto;
 import com.example.demo.entity.Problem;
+import com.example.demo.entity.User;
 import com.example.demo.exception.ResourceNotFoundException;
 import com.example.demo.repository.ProblemRepository;
 import com.example.demo.repository.ProblemSpecification;
+import com.example.demo.repository.UserRepository;
 import com.example.demo.validation.ProblemQueryValidator;
-import org.springframework.cache.annotation.Cacheable;
+
 import lombok.extern.slf4j.Slf4j;
 
 @Service
@@ -27,6 +32,9 @@ public class ProblemService {
 
     @Autowired
     private ProblemRepository problemRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Autowired
     private StatsService statsService;
@@ -38,155 +46,322 @@ public class ProblemService {
     private StreakService streakService;
 
     @Autowired
-    private ActivityService activityService; 
+    private ActivityService activityService;
 
-    public Problem addProblem(Problem problem) {
 
-    Authentication authentication =
-            SecurityContextHolder.getContext().getAuthentication();
+    // GET LOGGED-IN USER EMAIL
+    private String getLoggedInUserEmail() {
 
-    String currentUsername = authentication.getName();
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
-    if (currentUsername != null &&
-            !currentUsername.equals("anonymousUser")) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new RuntimeException("User is not authenticated");
+        }
 
-        problem.setUsername(currentUsername);
+        return authentication.getName();
     }
 
-    boolean alreadyExists =
-            problemRepository
-                    .existsByUsernameAndTitleIgnoreCaseAndPlatformIgnoreCase(
-                            problem.getUsername(),
-                            problem.getTitle(),
-                            problem.getPlatform()
-                    );
 
-    if (alreadyExists) {
-        log.warn(
-                "Duplicate problem: username={}, title={}, platform={}",
-                problem.getUsername(),
+    // ADD PROBLEM
+    public Problem addProblem(Problem problem) {
+
+        String email = getLoggedInUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found"));
+
+        problem.setUser(user);
+
+        boolean alreadyExists =
+                problemRepository.existsByUser_IdAndTitleIgnoreCaseAndPlatformIgnoreCase(
+                        user.getId(),
+                        problem.getTitle(),
+                        problem.getPlatform()
+                );
+
+        if (alreadyExists) {
+            throw new IllegalArgumentException(
+                    "Problem already added: " + problem.getTitle()
+            );
+        }
+
+        Problem saved = problemRepository.save(problem);
+
+        log.info(
+                "Problem solved: userId={}, title={}, difficulty={}",
+                user.getId(),
                 problem.getTitle(),
-                problem.getPlatform()
+                problem.getDifficulty()
         );
 
-        throw new IllegalArgumentException(
-                "Problem already added: " +
+        statsService.updateOnProblemSolved(
+                email,
+                problem.getDifficulty()
+        );
+
+        weeklyProgressService.updateWeeklyProgress(email);
+
+        streakService.updateStreak(email);
+
+        activityService.logProblemSolved(
+                email,
+                saved.getTitle()
+        );
+
+        return saved;
+    }
+
+
+    // GET ALL PROBLEMS OF LOGGED-IN USER
+    public List<Problem> getAllProblems() {
+
+        String email = getLoggedInUserEmail();
+
+        return problemRepository.findByUser_Email(email);
+    }
+
+
+    // GET LOGGED-IN USER PROBLEMS
+    public List<Problem> getLoggedInUserProblems() {
+
+        return getAllProblems();
+    }
+
+
+    // GET LOGGED-IN USER ID
+    public int getLoggedInUserId() {
+
+        String email = getLoggedInUserEmail();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found"));
+
+        return user.getId();
+    }
+
+
+    // FIND A PROBLEM THAT BELONGS TO THE LOGGED-IN USER
+    private Problem getOwnedProblem(int id) {
+
+        String email = getLoggedInUserEmail();
+
+        Problem problem = problemRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Problem not found with id: " + id
+                        ));
+
+        if (problem.getUser() == null ||
+                !problem.getUser().getEmail().equalsIgnoreCase(email)) {
+
+            throw new ResourceNotFoundException("Problem not found");
+        }
+
+        return problem;
+    }
+
+
+    // GET PROBLEM BY ID
+    public Problem getProblemById(int id) {
+
+        return getOwnedProblem(id);
+    }
+
+
+    // GET PROBLEMS BY USER ID
+    // Keep this method restricted to ADMIN endpoints.
+    public List<Problem> getByUserId(int userId) {
+
+        return problemRepository.findByUser_Id(userId);
+    }
+
+
+    // DELETE PROBLEM
+    @Transactional
+    public void deleteProblem(int id) {
+
+        Problem problem = getOwnedProblem(id);
+
+        problemRepository.delete(problem);
+
+        log.info(
+                "Problem deleted: userEmail={}, problemId={}, title={}",
+                getLoggedInUserEmail(),
+                id,
                 problem.getTitle()
         );
     }
 
-    Problem saved = problemRepository.save(problem);
+
+    // UPDATE PROBLEM
+    // UPDATE PROBLEM
+@Transactional
+public Problem updateProblem(int id, ProblemUpdateRequestDto dto) {
+
+    String email = getLoggedInUserEmail();
+
+    Problem existingProblem = getOwnedProblem(id);
+
+    // Prevent duplicate title + platform entries
+    boolean duplicateExists =
+            problemRepository.findByUser_Email(email)
+                    .stream()
+                    .anyMatch(problem ->
+                            problem.getId() != id &&
+                            problem.getTitle().equalsIgnoreCase(dto.getTitle()) &&
+                            problem.getPlatform().equalsIgnoreCase(dto.getPlatform())
+                    );
+
+    if (duplicateExists) {
+        throw new IllegalArgumentException(
+                "Another problem with the same title and platform already exists"
+        );
+    }
+
+    existingProblem.setTitle(dto.getTitle());
+    existingProblem.setDifficulty(dto.getDifficulty());
+    existingProblem.setTopic(dto.getTopic());
+    existingProblem.setPlatform(dto.getPlatform());
+    existingProblem.setSolvedDate(dto.getSolvedDate());
+
+    Problem saved = problemRepository.save(existingProblem);
 
     log.info(
-            "Problem solved: username={}, title={}, difficulty={}",
-            problem.getUsername(),
-            problem.getTitle(),
-            problem.getDifficulty()
-    );
-
-    statsService.updateOnProblemSolved(
-            problem.getUsername(),
-            problem.getDifficulty()
-    );
-
-    weeklyProgressService.updateWeeklyProgress(
-            problem.getUsername()
-    );
-
-    streakService.updateStreak(
-            problem.getUsername()
-    );
-
-    activityService.logProblemSolved(
-            saved.getUsername(),
-            saved.getTitle()
+            "Problem updated: userEmail={}, problemId={}",
+            email,
+            id
     );
 
     return saved;
 }
 
-    public List<Problem> getAllProblems() {
-        return problemRepository.findAll();
-    }
-    @Cacheable(value = "problems", key = "#id")
-    public Problem getProblemById(int id) {
-        return problemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("problem not find with id:" + id));
-    }
 
-    public void deleteProblem(int id) {
-        if (!problemRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Problem not found with id: " + id);
-        }
-        problemRepository.deleteById(id);
-    }
+    // GET PAGINATED PROBLEMS
+    public Page<Problem> getProblems(
+            int page,
+            int size,
+            String sortBy,
+            String direction) {
 
-    public List<Problem> getByUsername(String username) {
-        return problemRepository.findByUsername(username);
-    }
+        String email = getLoggedInUserEmail();
 
-    public Problem updateProblem(int id, Problem updatedProblem) {
-        Problem problem = problemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Problem not found with id: " + id));
-
-        problem.setUsername(updatedProblem.getUsername());
-        problem.setTitle(updatedProblem.getTitle());
-        problem.setDifficulty(updatedProblem.getDifficulty());
-        problem.setTopic(updatedProblem.getTopic());
-        problem.setPlatform(updatedProblem.getPlatform());
-        problem.setSolvedDate(updatedProblem.getSolvedDate());
-        return problemRepository.save(problem);
-    }
-
-    public Page<Problem> getProblems(int page, int size, String sortBy, String direction) {
-        Sort sort = direction.equalsIgnoreCase("desc")
-                ? Sort.by(sortBy).descending()
-                : Sort.by(sortBy).ascending();
-
-        Pageable pageable = PageRequest.of(page, size, sort);
-        return problemRepository.findAll(pageable);
-    }
-
-    public Page<Problem> filterProblems(String difficulty, String topic, String platform, int page, int size, String sortBy, String direction) {
         Sort sort = direction.equalsIgnoreCase("desc")
                 ? Sort.by(sortBy).descending()
                 : Sort.by(sortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (difficulty != null && topic != null) {
-            return problemRepository.findByDifficultyIgnoreCaseAndTopicIgnoreCase(difficulty, topic, pageable);
-        }
-        if (difficulty != null) {
-            return problemRepository.findByDifficultyIgnoreCase(difficulty, pageable);
-        }
-        if (topic != null) {
-            return problemRepository.findByTopicIgnoreCase(topic, pageable);
-        }
-        if (platform != null) {
-            return problemRepository.findByPlatformIgnoreCase(platform, pageable);
-        }
-
-        return problemRepository.findAll(pageable);
+        return problemRepository.findByUser_Email(email, pageable);
     }
 
-    public Page<Problem> searchProblems(String title, int page, int size, String sortBy, String direction) {
+
+    // FILTER PROBLEMS
+    public Page<Problem> filterProblems(
+            String difficulty,
+            String topic,
+            String platform,
+            int page,
+            int size,
+            String sortBy,
+            String direction) {
+
+        String email = getLoggedInUserEmail();
+
         Sort sort = direction.equalsIgnoreCase("desc")
                 ? Sort.by(sortBy).descending()
                 : Sort.by(sortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        return problemRepository.findByTitleContainingIgnoreCase(title, pageable);
+
+        Specification<Problem> specification =
+                ProblemSpecification.filterProblems(
+                        email,
+                        null,
+                        difficulty,
+                        topic,
+                        platform
+                );
+
+        return problemRepository.findAll(specification, pageable);
     }
 
-    public Page<ProblemResponseDto> queryProblems(String title, String difficulty, String topic, String platform, int page,
-            int size, String sortBy, String direction) {
-        ProblemQueryValidator.validate(page, size, sortBy, direction);
-        Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+
+    // SEARCH PROBLEMS
+    public Page<Problem> searchProblems(
+            String title,
+            int page,
+            int size,
+            String sortBy,
+            String direction) {
+
+        String email = getLoggedInUserEmail();
+
+        Sort sort = direction.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
+
         Pageable pageable = PageRequest.of(page, size, sort);
-        Specification<Problem> specification = ProblemSpecification.filterProblems(title, difficulty, topic, platform);
-        Page<Problem> problems = problemRepository.findAll(specification, pageable);
-        return problems.map(problem -> new ProblemResponseDto(problem.getId(), problem.getUsername(), problem.getTitle(),
-                problem.getDifficulty(), problem.getTopic(), problem.getPlatform(), problem.getSolvedDate()));
+
+        return problemRepository
+                .findByUser_EmailAndTitleContainingIgnoreCase(
+                        email,
+                        title,
+                        pageable
+                );
+    }
+
+
+    // ADVANCED QUERY
+    public Page<ProblemResponseDto> queryProblems(
+            String title,
+            String difficulty,
+            String topic,
+            String platform,
+            int page,
+            int size,
+            String sortBy,
+            String direction) {
+
+        ProblemQueryValidator.validate(
+                page,
+                size,
+                sortBy,
+                direction
+        );
+
+        Sort sort = direction.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        String email = getLoggedInUserEmail();
+
+        Specification<Problem> specification =
+                ProblemSpecification.filterProblems(
+                        email,
+                        title,
+                        difficulty,
+                        topic,
+                        platform
+                );
+
+        Page<Problem> problems =
+                problemRepository.findAll(specification, pageable);
+
+        return problems.map(problem ->
+                new ProblemResponseDto(
+                        problem.getId(),
+                        problem.getUser().getEmail(),
+                        problem.getTitle(),
+                        problem.getDifficulty(),
+                        problem.getTopic(),
+                        problem.getPlatform(),
+                        problem.getSolvedDate()
+                )
+        );
     }
 }
