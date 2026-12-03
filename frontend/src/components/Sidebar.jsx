@@ -43,7 +43,14 @@ function Sidebar() {
                 >
                     Leaderboard
                 </NavLink>
-
+                <NavLink
+    to="/top-recommendations"
+    className={({ isActive }) =>
+        isActive ? "sidebar-link active" : "sidebar-link"
+    }
+>
+    <span>Topic Recommendations</span>
+</NavLink>
                 <NavLink
                     to="/profile"
                     className={getSidebarClass}

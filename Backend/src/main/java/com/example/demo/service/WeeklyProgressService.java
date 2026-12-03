@@ -1,13 +1,19 @@
+
 package com.example.demo.service;
 
 import java.time.LocalDate;
 import java.time.DayOfWeek;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.example.demo.entity.Problem;
 import com.example.demo.entity.WeeklyProgress;
+import com.example.demo.repository.ProblemRepository;
 import com.example.demo.repository.WeeklyProgressRepository;
 
 @Service
@@ -16,43 +22,66 @@ public class WeeklyProgressService {
     @Autowired
     private WeeklyProgressRepository weeklyProgressRepository;
 
-    public void updateWeeklyProgress(String username) {
+    @Autowired
+    private ProblemRepository problemRepository;
 
-        LocalDate today = LocalDate.now();
+    // REBUILD WEEKLY PROGRESS FROM ACTUAL PROBLEMS
+    @Transactional
+    public void recalculateWeeklyProgress(String username) {
 
-        WeeklyProgress progress =
-                weeklyProgressRepository
-                .findByUsernameAndDate(username, today);
+        List<Problem> problems =
+                problemRepository.findByUser_Email(username);
 
-        if (progress == null) {
+        // Count problems solved on each date
+        Map<LocalDate, Integer> dailyCounts = new TreeMap<>();
 
-            progress = new WeeklyProgress();
+        for (int i = 0; i < problems.size(); i++) {
 
-            progress.setUsername(username);
-            progress.setDate(today);
-            progress.setProblemSolved(1);
+            LocalDate solvedDate = problems.get(i).getSolvedDate();
 
-        } else {
+            if (solvedDate != null) {
 
-            progress.setProblemSolved(
-                    progress.getProblemSolved() + 1
-            );
+                dailyCounts.put(
+                    solvedDate,
+                    dailyCounts.getOrDefault(solvedDate, 0) + 1
+                );
+            }
         }
 
-        weeklyProgressRepository.save(progress);
+        // Remove old weekly progress records
+        List<WeeklyProgress> oldRecords =
+                weeklyProgressRepository.findByUsername(username);
+
+        weeklyProgressRepository.deleteAll(oldRecords);
+
+        // Save recalculated records
+        for (Map.Entry<LocalDate, Integer> entry :
+                dailyCounts.entrySet()) {
+
+            WeeklyProgress progress = new WeeklyProgress();
+
+            progress.setUsername(username);
+            progress.setDate(entry.getKey());
+            progress.setProblemSolved(entry.getValue());
+
+            weeklyProgressRepository.save(progress);
+        }
     }
 
+    // ADD/UPDATE WEEKLY PROGRESS
+    public void updateWeeklyProgress(String username) {
+
+        recalculateWeeklyProgress(username);
+    }
+
+    // GET CURRENT WEEK PROGRESS
     public List<WeeklyProgress> getWeeklyProgress(String username) {
 
         LocalDate today = LocalDate.now();
 
-        LocalDate monday = today.with(
-                DayOfWeek.MONDAY
-        );
+        LocalDate monday = today.with(DayOfWeek.MONDAY);
 
-        LocalDate sunday = today.with(
-                DayOfWeek.SUNDAY
-        );
+        LocalDate sunday = today.with(DayOfWeek.SUNDAY);
 
         return weeklyProgressRepository
                 .findByUsernameAndDateBetweenOrderByDateAsc(

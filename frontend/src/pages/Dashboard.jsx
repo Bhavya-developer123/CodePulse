@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 
 import WeeklyChart from "../components/WeeklyCharts";
@@ -13,6 +14,11 @@ function Dashboard() {
     const [stats, setStats] = useState(null);
 
     const [weeklyData, setWeeklyData] = useState([]);
+
+    const [streakData, setStreakData] = useState({
+        currentStreak: 0,
+        longestStreak: 0
+    });
 
     const [loading, setLoading] = useState(true);
 
@@ -31,22 +37,90 @@ function Dashboard() {
                 throw new Error("Please login to view your dashboard.");
             }
 
-            const [statsResponse, weeklyResponse] =
-                await Promise.all([
+            // Fetch all dashboard APIs independently
+            const results = await Promise.allSettled([
 
-                    statsApi.getStats(username),
+                statsApi.getStats(username),
 
-                    statsApi.getWeeklyProgress(username)
+                statsApi.getWeeklyProgress(username),
 
-                ]);
+                statsApi.getStreak(username)
 
-            setStats(statsResponse.data || {});
+            ]);
 
-            setWeeklyData(
-                Array.isArray(weeklyResponse.data)
-                    ? weeklyResponse.data
-                    : []
-            );
+            // Statistics response
+            if (results[0].status === "fulfilled") {
+
+                setStats(results[0].value.data || {});
+
+            } else {
+
+                console.error(
+                    "Stats API error:",
+                    results[0].reason
+                );
+
+                throw new Error("Unable to load coding statistics.");
+
+            }
+
+            // Weekly progress response
+            if (results[1].status === "fulfilled") {
+
+                const weeklyResponse = results[1].value.data;
+
+                setWeeklyData(
+                    Array.isArray(weeklyResponse)
+                        ? weeklyResponse
+                        : []
+                );
+
+            } else {
+
+                console.error(
+                    "Weekly Progress API error:",
+                    results[1].reason
+                );
+
+                setWeeklyData([]);
+
+            }
+
+            // Streak response
+            if (results[2].status === "fulfilled") {
+
+                const streakResponse = results[2].value.data;
+
+                console.log(
+                    "Streak API Response:",
+                    streakResponse
+                );
+
+                setStreakData({
+
+                    currentStreak: Number(
+                        streakResponse?.currentStreak ?? 0
+                    ),
+
+                    longestStreak: Number(
+                        streakResponse?.longestStreak ?? 0
+                    )
+
+                });
+
+            } else {
+
+                console.error(
+                    "Streak API error:",
+                    results[2].reason
+                );
+
+                setStreakData({
+                    currentStreak: 0,
+                    longestStreak: 0
+                });
+
+            }
 
         } catch (err) {
 
@@ -63,6 +137,7 @@ function Dashboard() {
             setLoading(false);
 
         }
+
     };
 
     useEffect(() => {
@@ -72,7 +147,6 @@ function Dashboard() {
     }, []);
 
     // Loading state
-
     if (loading) {
 
         return (
@@ -88,10 +162,10 @@ function Dashboard() {
             </div>
 
         );
+
     }
 
     // Error state
-
     if (error) {
 
         return (
@@ -109,10 +183,10 @@ function Dashboard() {
             </div>
 
         );
+
     }
 
     // Actual database statistics
-
     const total = Number(stats?.totalProblemsSolved || 0);
 
     const easy = Number(stats?.easyCount || 0);
@@ -123,8 +197,16 @@ function Dashboard() {
 
     const xp = Number(stats?.xp || 0);
 
-    // Difficulty percentages
+    // Streak values from backend
+    const currentStreak = Number(
+        streakData?.currentStreak || 0
+    );
 
+    const longestStreak = Number(
+        streakData?.longestStreak || 0
+    );
+
+    // Difficulty percentages
     const getPercentage = (value) => {
 
         return total === 0
@@ -134,10 +216,13 @@ function Dashboard() {
     };
 
     // Weekly progress
-
     const weeklyTotal = weeklyData.reduce(
-        (sum, item) => sum + Number(item.problemSolved || 0),
+
+        (sum, item) =>
+            sum + Number(item.problemSolved || 0),
+
         0
+
     );
 
     const remaining = Math.max(
@@ -151,19 +236,15 @@ function Dashboard() {
     );
 
     // XP level calculation
-
     const level = Math.floor(xp / XP_PER_LEVEL) + 1;
 
     const currentLevelXP = xp % XP_PER_LEVEL;
-
-    const nextLevelXP = level * XP_PER_LEVEL;
 
     const xpPercentage = (
         currentLevelXP / XP_PER_LEVEL
     ) * 100;
 
     // Statistics cards
-
     const statsCards = [
 
         {
@@ -288,7 +369,6 @@ function Dashboard() {
 
             </section>
 
-
             {/* STATISTICS */}
 
             <section className="dashboard-section">
@@ -296,11 +376,13 @@ function Dashboard() {
                 <div className="section-heading">
 
                     <div>
+
                         <h2>Your Progress</h2>
 
                         <p>
                             Your actual coding performance at a glance.
                         </p>
+
                     </div>
 
                 </div>
@@ -342,7 +424,6 @@ function Dashboard() {
 
             </section>
 
-
             {/* XP AND WEEKLY CONSISTENCY */}
 
             <section className="analytics-grid">
@@ -368,9 +449,7 @@ function Dashboard() {
                     </div>
 
                     <div className="xp-number">
-
                         {xp.toLocaleString()} XP
-
                     </div>
 
                     <div className="xp-track">
@@ -405,7 +484,6 @@ function Dashboard() {
 
                 </div>
 
-
                 {/* WEEKLY CONSISTENCY CARD */}
 
                 <div className="analytics-card streak-card">
@@ -433,6 +511,8 @@ function Dashboard() {
 
                     </div>
 
+                    {/* WEEKLY DAYS */}
+
                     <div className="streak-days">
 
                         {[
@@ -442,7 +522,9 @@ function Dashboard() {
 
                             const record = weeklyData.find(item => {
 
-                                const date = new Date(item.date + "T00:00:00");
+                                const date = new Date(
+                                    item.date + "T00:00:00"
+                                );
 
                                 const weekday = date.getDay();
 
@@ -480,19 +562,63 @@ function Dashboard() {
 
                     </div>
 
-                    <p className="streak-message">
+                    {/* CURRENT AND LONGEST STREAK */}
 
-                        {weeklyTotal > 0
-                            ? `You've solved ${weeklyTotal} problems this week. Keep going!`
-                            : "Start solving problems to build your weekly consistency."
-                        }
+                    <div className="streak-stats">
 
-                    </p>
+                        <div className="streak-stat-item">
+
+                            <span className="streak-stat-icon">
+                                🔥
+                            </span>
+
+                            <div>
+
+                                <strong>
+                                    {currentStreak} Days
+                                </strong>
+
+                                <small>
+                                    Current Streak
+                                </small>
+
+                            </div>
+
+                        </div>
+
+                        <div className="streak-stat-item">
+
+                            <span className="streak-stat-icon">
+                                🏆
+                            </span>
+
+                            <div>
+
+                                <strong>
+                                    {longestStreak} Days
+                                </strong>
+
+                                <small>
+                                    Longest Streak
+                                </small>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+<p className="streak-message">
+    {weeklyTotal > 0
+        ? `You've solved ${weeklyTotal} problems this week. Keep going!`
+        : "Start solving problems to build your weekly consistency."
+    }
+</p>
+
 
                 </div>
 
             </section>
-
 
             {/* WEEKLY CHART */}
 

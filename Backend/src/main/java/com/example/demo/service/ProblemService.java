@@ -103,7 +103,7 @@ public class ProblemService {
 
         weeklyProgressService.updateWeeklyProgress(email);
 
-        streakService.updateStreak(email);
+        streakService.recalculateStreak(email);
 
         activityService.logProblemSolved(
                 email,
@@ -179,21 +179,26 @@ public class ProblemService {
     }
 
 
-    // DELETE PROBLEM
-    @Transactional
-    public void deleteProblem(int id) {
+ @Transactional
+public void deleteProblem(int id) {
 
-        Problem problem = getOwnedProblem(id);
+    String email = getLoggedInUserEmail();
 
-        problemRepository.delete(problem);
+    Problem problem = getOwnedProblem(id);
 
-        log.info(
-                "Problem deleted: userEmail={}, problemId={}, title={}",
-                getLoggedInUserEmail(),
-                id,
-                problem.getTitle()
-        );
-    }
+    problemRepository.delete(problem);
+
+    statsService.recalculateStats(email);
+
+    streakService.recalculateStreak(email);
+
+    log.info(
+            "Problem deleted: userEmail={}, problemId={}, title={}",
+            email,
+            id,
+            problem.getTitle()
+    );
+}
 
 
     // UPDATE PROBLEM
@@ -229,13 +234,11 @@ public Problem updateProblem(int id, ProblemUpdateRequestDto dto) {
 
     Problem saved = problemRepository.save(existingProblem);
 
-    log.info(
-            "Problem updated: userEmail={}, problemId={}",
-            email,
-            id
-    );
+statsService.recalculateStats(email);
+weeklyProgressService.recalculateWeeklyProgress(email);
 
-    return saved;
+streakService.recalculateStreak(email);
+return saved;
 }
 
 

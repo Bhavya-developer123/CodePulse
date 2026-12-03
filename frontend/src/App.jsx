@@ -47,7 +47,10 @@ function App() {
                         <Route path="/profile" element={<Profile />} />
 
                         <Route path="/add-problem" element={<AddProblem />} />
-
+                        <Route
+    path="/top-recommendations"
+    element={<TopicRecommendations />}
+/>
                     </Route>
 
                 </Route>
