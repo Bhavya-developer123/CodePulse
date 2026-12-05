@@ -6,8 +6,10 @@ import org.springframework.web.bind.annotation.*;
 
 import org.springframework.security.core.Authentication;
 
-import com.example.demo.dto.ProfileUpdateRequest;
-import com.example.demo.dto.UserResponseDto;
+import com.example.demo.dto.profile.*;
+
+import com.example.demo.dto.user.*;
+
 import com.example.demo.service.ProfileService;
 
 import jakarta.validation.Valid;

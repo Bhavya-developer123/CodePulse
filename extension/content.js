@@ -19,6 +19,51 @@ let checkTimer = null;
 
 
 // ==========================================
+// SAFE RUNTIME MESSAGING
+// ==========================================
+
+function safeSendMessage(payload) {
+
+    try {
+
+        if (
+            typeof chrome === "undefined" ||
+            !chrome.runtime ||
+            !chrome.runtime.id
+        ) {
+
+            console.warn(
+                "CodePulse: Extension context invalidated. Refresh the page to reconnect."
+            );
+
+            return;
+        }
+
+        chrome.runtime.sendMessage(
+            payload,
+            function () {
+
+                if (chrome.runtime.lastError) {
+
+                    console.warn(
+                        "CodePulse runtime message warning:",
+                        chrome.runtime.lastError.message
+                    );
+                }
+            }
+        );
+
+    } catch (error) {
+
+        console.warn(
+            "CodePulse: Could not send runtime message:",
+            error
+        );
+    }
+}
+
+
+// ==========================================
 // GET PROBLEM DETAILS
 // ==========================================
 
@@ -250,12 +295,12 @@ function getSubmissionHistorySignature() {
 
 
     /*
-     * LeetCode displays submission timestamps
-     * around submission history/result areas.
+- LeetCode displays submission timestamps
+- around submission history/result areas.
      *
-     * We collect the visible "submitted at"
-     * information so an old Accepted result
-     * cannot be mistaken for the new one.
+- We collect the visible "submitted at"
+- information so an old Accepted result
+- cannot be mistaken for the new one.
      */
 
     const matches =
@@ -376,7 +421,7 @@ function startSubmissionMonitoring() {
     );
 
 
-    chrome.runtime.sendMessage({
+    safeSendMessage({
 
         type:
             "SUBMISSION_STARTED"
@@ -423,10 +468,10 @@ function startPolling() {
 
 
                 /*
-                 * Ignore the first few seconds.
+- Ignore the first few seconds.
                  *
-                 * LeetCode needs time to judge
-                 * the submission.
+- LeetCode needs time to judge
+- the submission.
                  */
 
                 if (
@@ -438,7 +483,7 @@ function startPolling() {
 
 
                 /*
-                 * We need a NEW submission state.
+- We need a NEW submission state.
                  */
 
                 const changed =
@@ -450,7 +495,7 @@ function startPolling() {
                 if (!changed) {
 
                     /*
-                     * Old result is still visible.
+- Old result is still visible.
                      */
 
                     if (
@@ -505,7 +550,7 @@ function startPolling() {
                     );
 
 
-                    chrome.runtime.sendMessage({
+                    safeSendMessage({
 
                         type:
                             "ACCEPTED_SUBMISSION",
@@ -538,7 +583,7 @@ function startPolling() {
                         false;
 
 
-                    chrome.runtime.sendMessage({
+                    safeSendMessage({
 
                         type:
                             "SUBMISSION_NOT_ACCEPTED"
@@ -610,11 +655,11 @@ const observer =
             ) {
 
                 /*
-                 * Polling handles the actual
-                 * submission detection.
+- Polling handles the actual
+- submission detection.
                  *
-                 * MutationObserver simply helps
-                 * us notice that LeetCode changed.
+- MutationObserver simply helps
+- us notice that LeetCode changed.
                  */
             }
         }

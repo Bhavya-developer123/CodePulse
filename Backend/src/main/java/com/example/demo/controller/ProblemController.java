@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.demo.dto.ProblemResponseDto;
-import com.example.demo.dto.ProblemUpdateRequestDto;
+import com.example.demo.dto.problem.ProblemResponseDto;
+import com.example.demo.dto.problem.ProblemUpdateRequestDto;
 import com.example.demo.entity.Problem;
 import com.example.demo.service.ProblemService;
 

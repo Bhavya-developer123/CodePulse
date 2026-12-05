@@ -14,8 +14,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.demo.dto.ProblemResponseDto;
-import com.example.demo.dto.ProblemUpdateRequestDto;
+
+import com.example.demo.dto.problem.*;
+
 import com.example.demo.entity.Problem;
 import com.example.demo.entity.User;
 import com.example.demo.exception.ResourceNotFoundException;

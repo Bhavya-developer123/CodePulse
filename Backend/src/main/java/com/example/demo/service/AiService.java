@@ -8,8 +8,13 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import com.example.demo.dto.ai.*;
+import com.example.demo.dto.recommendation.*;
+import com.example.demo.service.AiService;
 
-import com.example.demo.dto.*;
+import com.example.demo.dto.streak.*;
+
+import com.example.demo.dto.weekly.*;
 
 import com.example.demo.entity.Problem;
 

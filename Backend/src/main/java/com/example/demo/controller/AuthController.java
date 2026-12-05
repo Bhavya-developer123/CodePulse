@@ -6,9 +6,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.demo.dto.LoginRequestDto;
-import com.example.demo.dto.LoginResponseDto;
-import com.example.demo.dto.RegisterRequestDto; // Import your DTO
+import com.example.demo.dto.auth.LoginRequestDto;
+import com.example.demo.dto.auth.LoginResponseDto;
+import com.example.demo.dto.auth.RegisterRequestDto; 
 import com.example.demo.service.AuthService;
 import jakarta.validation.Valid;
 
@@ -25,7 +25,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public String register(@Valid @RequestBody RegisterRequestDto request) { // Use RegisterRequestDto here!
+    public String register(@Valid @RequestBody RegisterRequestDto request) { 
         return authService.register(request);
     }
 }

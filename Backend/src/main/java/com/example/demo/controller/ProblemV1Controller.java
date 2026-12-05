@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.demo.dto.ProblemResponseDto;
 import com.example.demo.entity.Problem;
 import com.example.demo.service.ProblemService;
 
@@ -44,11 +43,11 @@ public class ProblemV1Controller {
         return ResponseEntity.ok(problemService.getProblemById(id));
     }
 
-    @GetMapping("/user/{username}")
-    @PreAuthorize("@authorizationService.isOwnerOrAdmin(authentication, #username)")
-public List<Problem> getByUserId(@PathVariable int userId) {
-    return problemService.getByUserId(userId);
-}
+    @GetMapping("/user/{userId}")
+    @PreAuthorize("@authorizationService.isOwnerOrAdmin(authentication, #userId)")
+    public List<Problem> getByUserId(@PathVariable int userId) {
+        return problemService.getByUserId(userId);
+    }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteProblemById(@PathVariable int id) {
@@ -92,7 +91,7 @@ public List<Problem> getByUserId(@PathVariable int userId) {
 
     @GetMapping("/query")
     @PreAuthorize("hasAnyRole('USER','ADMIN')")
-    public ResponseEntity<Page<ProblemResponseDto>> queryProblems(
+    public ResponseEntity<?> queryProblems(
             @RequestParam(required = false) String title,
             @RequestParam(required = false) String difficulty,
             @RequestParam(required = false) String topic,

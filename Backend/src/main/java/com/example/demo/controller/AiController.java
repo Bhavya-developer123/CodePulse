@@ -2,8 +2,14 @@ package com.example.demo.controller;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
-import com.example.demo.dto.*;
+import com.example.demo.dto.ai.*;
+
+import com.example.demo.dto.recommendation.*;
 import com.example.demo.service.AiService;
+
+import com.example.demo.dto.streak.*;
+
+import com.example.demo.dto.weekly.*;
 @RestController
 @RequestMapping("/api/v1/ai")
 public class AiController {

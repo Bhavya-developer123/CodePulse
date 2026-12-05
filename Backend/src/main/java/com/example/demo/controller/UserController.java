@@ -6,8 +6,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import com.example.demo.dto.UserRequestDto;
-import com.example.demo.dto.UserResponseDto;
+
+import com.example.demo.dto.user.*;
+
 import com.example.demo.service.UserService;
 
 import jakarta.validation.Valid;

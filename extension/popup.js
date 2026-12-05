@@ -286,6 +286,42 @@ async function getActiveTab() {
 
 
 // ==========================================
+// DETECT ACTIVE PLATFORM
+// ==========================================
+
+function getCurrentPlatform(tabUrl) {
+
+    if (!window.CodePulsePlatforms) {
+        return null;
+    }
+
+    return CodePulsePlatforms.detect(tabUrl);
+}
+
+
+// ==========================================
+// PLATFORM DETECTOR HELPER
+// ==========================================
+
+function getDetectorFunction(platformId) {
+
+    if (platformId === "leetcode") {
+        return readCurrentLeetCodeState;
+    }
+
+    if (platformId === "geeksforgeeks") {
+        return readCurrentGfGState;
+    }
+
+    if (platformId === "hackerrank") {
+        return readCurrentHackerRankState;
+    }
+
+    return null;
+}
+
+
+// ==========================================
 // DETECT CURRENT PROBLEM
 // ==========================================
 
@@ -293,40 +329,55 @@ async function detectCurrentProblem() {
 
     disableAddButton();
 
-    message.textContent =
-        "Checking current submission result...";
-
+    message.textContent = "Detecting coding platform...";
 
     try {
 
-        const tab =
-            await getActiveTab();
+        const tab = await getActiveTab();
 
+        if (!tab || !tab.url) {
 
-        if (!tab) {
+            showProblemError("No active tab found.");
+
+            return;
+        }
+
+        const platform = getCurrentPlatform(tab.url);
+
+        if (!platform) {
 
             showProblemError(
-                "No active tab found."
+                "This is not a supported coding problem page."
             );
 
             return;
         }
 
+        console.log(
+            "CodePulse detected platform:",
+            platform
+        );
 
-        if (
-            !tab.url ||
-            !tab.url.includes(
-                "leetcode.com/problems/"
-            )
-        ) {
+        const detectorFunc = getDetectorFunction(platform.id);
 
-            showProblemError(
-                "Open a LeetCode problem first."
-            );
+        if (!detectorFunc) {
+
+            displayProblem({
+
+                title: platform.name + " detected",
+
+                difficulty: "Pending integration",
+
+                platform: platform.name
+
+            });
+
+            message.textContent =
+                platform.name +
+                " recognized. Problem tracking will be available after its integration.";
 
             return;
         }
-
 
         const results =
             await chrome.scripting.executeScript({
@@ -335,10 +386,8 @@ async function detectCurrentProblem() {
                     tabId: tab.id
                 },
 
-                func:
-                    readCurrentLeetCodeState
+                func: detectorFunc
             });
-
 
         if (
             !results ||
@@ -347,36 +396,22 @@ async function detectCurrentProblem() {
         ) {
 
             showProblemError(
-                "Could not read LeetCode."
+                `Could not read ${platform.name}.`
             );
 
             return;
         }
 
+        const result = results[0].result;
 
-        const result =
-            results[0].result;
-
-
-        displayProblem(
-            result.problem
-        );
-
+        displayProblem(result.problem);
 
         console.log(
-            "CodePulse current LeetCode state:",
+            `CodePulse ${platform.name} state:`,
             result
         );
 
-
-        // ==================================
-        // ONLY CURRENT RESULT MATTERS
-        // ==================================
-
-        if (
-            result.status ===
-            "ACCEPTED"
-        ) {
+        if (result.status === "ACCEPTED") {
 
             enableAddButton();
 
@@ -388,13 +423,12 @@ async function detectCurrentProblem() {
     } catch (error) {
 
         console.error(
-            "LeetCode detection error:",
+            "Platform detection error:",
             error
         );
 
-
         showProblemError(
-            "Could not read LeetCode page."
+            "Could not detect the current coding platform."
         );
     }
 }
@@ -403,24 +437,8 @@ async function detectCurrentProblem() {
 // ==========================================
 // READ CURRENT LEETCODE STATE
 // ==========================================
-//
-// IMPORTANT:
-//
-// We DO NOT search the entire page for
-// the word "Accepted".
-//
-// We first target LeetCode's submission-result
-// element.
-//
-// This prevents an old Accepted submission
-// from being mistaken for the current result.
-// ==========================================
 
 function readCurrentLeetCodeState() {
-
-    // ======================================
-    // TITLE
-    // ======================================
 
     let title = "";
 
@@ -484,10 +502,6 @@ function readCurrentLeetCodeState() {
     }
 
 
-    // ======================================
-    // DIFFICULTY
-    // ======================================
-
     let difficulty =
         "Not detected";
 
@@ -538,22 +552,9 @@ function readCurrentLeetCodeState() {
     }
 
 
-    // ======================================
-    // CURRENT SUBMISSION RESULT
-    // ======================================
-
     let status =
         "NONE";
 
-
-    /*
-     * Primary detector.
-     *
-     * Current LeetCode implementations expose
-     * the submission verdict through:
-     *
-     * [data-e2e-locator="submission-result"]
-     */
 
     const resultElement =
         document.querySelector(
@@ -653,48 +654,266 @@ function readCurrentLeetCodeState() {
 
 
 // ==========================================
+// READ CURRENT GEEKSFORGEEKS STATE
+// ==========================================
+
+function readCurrentGfGState() {
+
+    let title = "";
+
+    const headings =
+        document.querySelectorAll("h1, h2, h3, h4");
+
+    for (let i = 0; i < headings.length; i++) {
+
+        const text = headings[i].innerText.trim();
+
+        if (
+            text &&
+            text.length > 1 &&
+            text.length < 150 &&
+            !/geeksforgeeks/i.test(text)
+        ) {
+
+            title = text;
+
+            break;
+        }
+    }
+
+    if (!title) {
+
+        title =
+            document.title
+                .replace(/\s*[|\-–—]\s*GeeksforGeeks.*$/i, "")
+                .replace(/\s*\|\s*Practice.*$/i, "")
+                .trim();
+    }
+
+    if (!title) {
+
+        const match =
+            window.location.pathname.match(/\/problems?\/([^/]+)/);
+
+        if (match) {
+
+            title =
+                match[1]
+                    .split("-")
+                    .map(function (word) {
+
+                        return (
+                            word.charAt(0).toUpperCase() +
+                            word.slice(1)
+                        );
+                    })
+                    .join(" ");
+        }
+    }
+
+
+    let difficulty = "Not detected";
+
+    const diffMatch =
+        document.body.innerText.match(
+            /Difficulty\s*[:\-]?\s*(School|Basic|Easy|Medium|Hard)/i
+        );
+
+    if (diffMatch) {
+
+        const rawDiff = diffMatch[1].toLowerCase();
+
+        difficulty =
+            rawDiff.charAt(0).toUpperCase() +
+            rawDiff.slice(1);
+    }
+
+
+    let status = "NONE";
+
+    const bodyText = document.body.innerText;
+
+    const hasAccepted =
+        /problem solved successfully/i.test(bodyText) ||
+        /\bcorrect\s*\/\s*total\s*[:\n\s]*1\s*\/\s*1\b/i.test(bodyText);
+
+    const hasFailure =
+        /wrong answer/i.test(bodyText) ||
+        /compilation error/i.test(bodyText) ||
+        /compile error/i.test(bodyText) ||
+        /runtime error/i.test(bodyText) ||
+        /segmentation fault/i.test(bodyText) ||
+        /time limit exceeded/i.test(bodyText) ||
+        /memory limit exceeded/i.test(bodyText);
+
+    if (hasAccepted) {
+
+        status = "ACCEPTED";
+
+    } else if (hasFailure) {
+
+        status = "NOT_ACCEPTED";
+    }
+
+
+    return {
+
+        problem: {
+
+            title: title,
+
+            difficulty: difficulty,
+
+            platform: "GeeksforGeeks"
+        },
+
+        status: status
+    };
+}
+
+
+// ==========================================
+// READ CURRENT HACKERRANK STATE
+// ==========================================
+
+function readCurrentHackerRankState() {
+
+    let title = "";
+
+    const headings =
+        document.querySelectorAll("h1, h2");
+
+    for (let i = 0; i < headings.length; i++) {
+
+        const text = headings[i].innerText.trim();
+
+        if (
+            text &&
+            text.length > 1 &&
+            text.length < 150 &&
+            !/hackerrank/i.test(text)
+        ) {
+
+            title = text;
+
+            break;
+        }
+    }
+
+    if (!title) {
+
+        title =
+            document.title
+                .replace(/\s*[|\-–—]\s*HackerRank.*$/i, "")
+                .trim();
+    }
+
+    if (!title) {
+
+        const match =
+            window.location.pathname.match(/\/challenges\/([^/]+)/);
+
+        if (match) {
+
+            title =
+                match[1]
+                    .split("-")
+                    .map(function (word) {
+
+                        return (
+                            word.charAt(0).toUpperCase() +
+                            word.slice(1)
+                        );
+                    })
+                    .join(" ");
+        }
+    }
+
+
+    let difficulty = "Not detected";
+
+    const bodyText = document.body.innerText;
+
+    const diffMatch =
+        bodyText.match(/Difficulty\s*[:\-]?\s*(Easy|Medium|Hard|Expert)/i);
+
+    if (diffMatch) {
+
+        const rawDiff = diffMatch[1].toLowerCase();
+
+        difficulty =
+            rawDiff.charAt(0).toUpperCase() +
+            rawDiff.slice(1);
+    }
+
+
+    let status = "NONE";
+
+    const hasAccepted =
+        /\b(congratulations|you have solved this challenge|submission accepted)\b/i.test(bodyText);
+
+    const hasFailure =
+        /\b(wrong answer|termined due to timeout|time limit exceeded|runtime error|compilation error|compile error)\b/i.test(bodyText);
+
+    if (hasAccepted) {
+
+        status = "ACCEPTED";
+
+    } else if (hasFailure) {
+
+        status = "NOT_ACCEPTED";
+    }
+
+
+    return {
+
+        problem: {
+
+            title: title,
+
+            difficulty: difficulty,
+
+            platform: "HackerRank"
+        },
+
+        status: status
+    };
+}
+
+
+// ==========================================
 // DISPLAY PROBLEM
 // ==========================================
 
 function displayProblem(problem) {
 
-    problemContainer.innerHTML =
-        "";
+    problemContainer.innerHTML = "";
 
+    const card = document.createElement("div");
 
-    const card =
-        document.createElement(
-            "div"
-        );
+    card.className = "problem-card";
 
-    card.className =
-        "problem-card";
+    const title = document.createElement("h2");
 
+    title.textContent = problem.title;
 
-    const title =
-        document.createElement(
-            "h2"
-        );
+    const difficulty = document.createElement("p");
 
-    title.textContent =
-        problem.title;
-
-
-    const difficulty =
-        document.createElement(
-            "p"
-        );
-
-    difficulty.className =
-        "difficulty-badge";
+    difficulty.className = "difficulty-badge";
 
     difficulty.textContent =
         `Difficulty: ${problem.difficulty}`;
 
+    const platform = document.createElement("p");
+
+    platform.textContent =
+        `Platform: ${problem.platform || "Unknown"}`;
 
     card.appendChild(title);
 
     card.appendChild(difficulty);
+
+    card.appendChild(platform);
 
     problemContainer.appendChild(card);
 }
@@ -771,13 +990,6 @@ function showProblemError(text) {
 
 async function addProblem() {
 
-    /*
-     * SECURITY CHECK:
-     *
-     * Check the CURRENT LeetCode result
-     * one more time before POST.
-     */
-
     addProblemButton.disabled =
         true;
 
@@ -800,6 +1012,21 @@ async function addProblem() {
         }
 
 
+        const platform = getCurrentPlatform(tab.url);
+
+        const detectorFunc = platform
+            ? getDetectorFunction(platform.id)
+            : null;
+
+        if (!platform || !detectorFunc) {
+
+            message.textContent =
+                "Problem tracking is not yet available for this platform.";
+
+            return;
+        }
+
+
         const results =
             await chrome.scripting.executeScript({
 
@@ -807,8 +1034,7 @@ async function addProblem() {
                     tabId: tab.id
                 },
 
-                func:
-                    readCurrentLeetCodeState
+                func: detectorFunc
             });
 
 
@@ -819,7 +1045,7 @@ async function addProblem() {
         ) {
 
             message.textContent =
-                "Could not verify LeetCode result.";
+                `Could not verify ${platform.name} result.`;
 
             return;
         }
@@ -829,9 +1055,9 @@ async function addProblem() {
             results[0].result;
 
 
-        /*
-         * THIS IS THE FINAL GATE.
-         */
+        // ==================================
+        // FINAL GATE
+        // ==================================
 
         if (
             currentState.status !==
@@ -871,9 +1097,6 @@ async function addProblem() {
 
         const problemData = {
 
-            username:
-                auth.codepulseEmail,
-
             title:
                 currentState.problem.title,
 
@@ -884,7 +1107,7 @@ async function addProblem() {
                 "Unknown",
 
             platform:
-                "LeetCode",
+                platform.name,
 
             solvedDate:
                 new Date()
@@ -945,10 +1168,15 @@ async function addProblem() {
         // DUPLICATE
         // ==================================
 
-        if (
-            response.status ===
-            409
-        ) {
+        const isDuplicate =
+            response.status === 409 ||
+            (
+                response.status === 400 &&
+                typeof data.message === "string" &&
+                /already added/i.test(data.message)
+            );
+
+        if (isDuplicate) {
 
             message.textContent =
                 "⚠️ This problem is already added.";

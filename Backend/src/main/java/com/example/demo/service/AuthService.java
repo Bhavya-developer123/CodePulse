@@ -4,9 +4,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import com.example.demo.dto.LoginRequestDto;
-import com.example.demo.dto.LoginResponseDto;
-import com.example.demo.dto.RegisterRequestDto;
+
+import com.example.demo.dto.auth.*;
+
 import com.example.demo.entity.User;
 import com.example.demo.exception.DuplicateResourceException;
 import com.example.demo.exception.InvalidCredentialsException;
