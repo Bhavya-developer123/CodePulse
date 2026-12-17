@@ -309,8 +309,8 @@ function getDetectorFunction(platformId) {
         return readCurrentLeetCodeState;
     }
 
-    if (platformId === "geeksforgeeks") {
-        return readCurrentGfGState;
+    if (platformId === "codechef") {
+        return readCurrentCodeChefState;
     }
 
     if (platformId === "hackerrank") {
@@ -325,11 +325,18 @@ function getDetectorFunction(platformId) {
 // DETECT CURRENT PROBLEM
 // ==========================================
 
+
+
+// ==========================================
+// DETECT CURRENT PROBLEM
+// ==========================================
+
 async function detectCurrentProblem() {
 
     disableAddButton();
 
-    message.textContent = "Detecting coding platform...";
+    message.textContent =
+        "Detecting coding platform...";
 
     try {
 
@@ -358,7 +365,8 @@ async function detectCurrentProblem() {
             platform
         );
 
-        const detectorFunc = getDetectorFunction(platform.id);
+        const detectorFunc =
+            getDetectorFunction(platform.id);
 
         if (!detectorFunc) {
 
@@ -374,7 +382,7 @@ async function detectCurrentProblem() {
 
             message.textContent =
                 platform.name +
-                " recognized. Problem tracking will be available after its integration.";
+                " recognized. Problem tracking is not available yet.";
 
             return;
         }
@@ -411,13 +419,80 @@ async function detectCurrentProblem() {
             result
         );
 
-        if (result.status === "ACCEPTED") {
+        const status = normalizePopupVerdict(
+            result.status
+        );
 
-            enableAddButton();
+        switch (status) {
 
-        } else {
+            case "ACCEPTED":
 
-            disableAddButton();
+                enableAddButton();
+
+                break;
+
+            case "WRONG_ANSWER":
+
+                disableAddButton();
+
+                message.textContent =
+                    "❌ Wrong Answer detected. Submission is tracked separately.";
+
+                break;
+
+            case "TIME_LIMIT_EXCEEDED":
+
+                disableAddButton();
+
+                message.textContent =
+                    "⏱️ Time Limit Exceeded. Submission is tracked separately.";
+
+                break;
+
+            case "RUNTIME_ERROR":
+
+                disableAddButton();
+
+                message.textContent =
+                    "❌ Runtime Error detected. Submission is tracked separately.";
+
+                break;
+
+            case "COMPILATION_ERROR":
+
+                disableAddButton();
+
+                message.textContent =
+                    "❌ Compilation Error detected. Submission is tracked separately.";
+
+                break;
+
+            case "MEMORY_LIMIT_EXCEEDED":
+
+                disableAddButton();
+
+                message.textContent =
+                    "❌ Memory Limit Exceeded. Submission is tracked separately.";
+
+                break;
+
+            case "NONE":
+
+                disableAddButton();
+
+                message.textContent =
+                    "Waiting for a finalized submission.";
+
+                break;
+
+            default:
+
+                disableAddButton();
+
+                message.textContent =
+                    "Submission is not Accepted. Failed attempts are tracked separately.";
+
+                break;
         }
 
     } catch (error) {
@@ -432,6 +507,58 @@ async function detectCurrentProblem() {
         );
     }
 }
+
+
+// ==========================================
+// NORMALIZE SUBMISSION VERDICT
+// ==========================================
+
+function normalizePopupVerdict(status) {
+
+    const value = String(status || "")
+        .toUpperCase()
+        .replace(/[\s-]+/g, "_");
+
+    const verdicts = {
+
+        ACCEPTED: "ACCEPTED",
+
+        WRONG: "WRONG_ANSWER",
+
+        WRONG_ANSWER: "WRONG_ANSWER",
+
+        WA: "WRONG_ANSWER",
+
+        TIME_LIMIT: "TIME_LIMIT_EXCEEDED",
+
+        TIME_LIMIT_EXCEEDED: "TIME_LIMIT_EXCEEDED",
+
+        TLE: "TIME_LIMIT_EXCEEDED",
+
+        RUNTIME_ERROR: "RUNTIME_ERROR",
+
+        RE: "RUNTIME_ERROR",
+
+        COMPILE_ERROR: "COMPILATION_ERROR",
+
+        COMPILATION_ERROR: "COMPILATION_ERROR",
+
+        CE: "COMPILATION_ERROR",
+
+        MEMORY_LIMIT: "MEMORY_LIMIT_EXCEEDED",
+
+        MEMORY_LIMIT_EXCEEDED: "MEMORY_LIMIT_EXCEEDED",
+
+        MLE: "MEMORY_LIMIT_EXCEEDED",
+
+        NOT_ACCEPTED: "NOT_ACCEPTED",
+
+        NONE: "NONE"
+    };
+
+    return verdicts[value] || "NOT_ACCEPTED";
+}
+
 
 
 // ==========================================
@@ -773,6 +900,78 @@ function readCurrentGfGState() {
 
 
 // ==========================================
+// READ CURRENT CODECHEF STATE
+// ==========================================
+
+function readCurrentCodeChefState() {
+
+    let title = "";
+    const headings = document.querySelectorAll("h1, h2");
+
+    for (let i = 0; i < headings.length; i++) {
+        const text = (headings[i].innerText || "").trim();
+        if (text && text.length > 1 && text.length < 150) {
+            title = text;
+            break;
+        }
+    }
+
+    const match = window.location.pathname.match(/\/problems\/([^/]+)/i);
+    if (!title && match) {
+        title = match[1].split(/[-_]+/).map(function (word) {
+            return word.charAt(0).toUpperCase() + word.slice(1);
+        }).join(" ");
+    }
+
+    if (!title) {
+        title = document.title.replace(/\s*[|\-–—]\s*CodeChef.*$/i, "").trim();
+    }
+
+    let difficulty = "Not detected";
+    const bodyText = document.body ? document.body.innerText : "";
+    const difficultyMatch = bodyText.match(/\b(Easy|Medium|Hard)\b/i);
+    if (difficultyMatch) {
+        difficulty = difficultyMatch[1].charAt(0).toUpperCase() +
+            difficultyMatch[1].slice(1).toLowerCase();
+    }
+
+    let resultText = "";
+    const resultSelectors = [
+        "#result", ".verdict", ".status", "[class*='verdict']",
+        "[class*='status']", "[role='status']"
+    ];
+
+    for (let i = 0; i < resultSelectors.length && !resultText; i++) {
+        const elements = document.querySelectorAll(resultSelectors[i]);
+        for (let j = 0; j < elements.length; j++) {
+            const text = (elements[j].innerText || "").trim();
+            if (text && text.length < 300) {
+                resultText = text;
+                break;
+            }
+        }
+    }
+
+    let status = "NONE";
+    if (/\b(accepted|all test cases passed)\b/i.test(resultText) || /^AC$/i.test(resultText)) {
+        status = "ACCEPTED";
+    } else if (/\b(wrong answer|time limit exceeded|runtime error|compilation error|memory limit exceeded)\b/i.test(resultText) ||
+               /^(WA|TLE|RE|CE|MLE)$/i.test(resultText)) {
+        status = "NOT_ACCEPTED";
+    }
+
+    return {
+        problem: {
+            title: title || "CodeChef Problem",
+            difficulty: difficulty,
+            platform: "CodeChef"
+        },
+        status: status
+    };
+}
+
+
+// ==========================================
 // READ CURRENT HACKERRANK STATE
 // ==========================================
 
@@ -938,21 +1137,19 @@ function enableAddButton() {
 
 
 // ==========================================
-// DISABLE
+
+// ==========================================
+// DISABLE ADD BUTTON
 // ==========================================
 
 function disableAddButton() {
 
-    addProblemButton.disabled =
-        true;
+    addProblemButton.disabled = true;
 
     addProblemButton.textContent =
         "+ Add Problem";
-
-
-    message.textContent =
-        "❌ Current submission is not Accepted.";
 }
+
 
 
 // ==========================================
@@ -1323,6 +1520,9 @@ async function initialize() {
         showConnected(
             data.codepulseEmail
         );
+
+        // Retry any submissions captured while the backend or network was unavailable.
+        chrome.runtime.sendMessage({ type: "FLUSH_PENDING_SUBMISSIONS" });
 
     } else {
 

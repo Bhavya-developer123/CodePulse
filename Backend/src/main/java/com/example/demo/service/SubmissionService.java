@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -83,23 +84,23 @@ public class SubmissionService {
         String externalSubmissionId =
                 normalizeOptional(dto.getExternalSubmissionId());
 
-        // Check duplicate only when a stable ID is available
-        if (externalSubmissionId != null) {
+        // Check CodePulse's stable event ID first. This makes retries safe
+        // even when the coding platform does not expose a submission ID.
+        String captureEventId = normalizeOptional(dto.getCaptureEventId());
 
-            boolean alreadyExists =
-                    submissionRepository
-                            .existsByUser_IdAndPlatformIgnoreCaseAndExternalSubmissionId(
-                                    user.getId(),
-                                    platform,
-                                    externalSubmissionId
-                            );
+        if (captureEventId != null &&
+                submissionRepository.existsByUser_IdAndPlatformIgnoreCaseAndCaptureEventId(
+                        user.getId(), platform, captureEventId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Submission already exists");
+        }
 
-            if (alreadyExists) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Submission already exists"
-                );
-            }
+        // Also deduplicate using the platform's own ID when available.
+        if (externalSubmissionId != null &&
+                submissionRepository.existsByUser_IdAndPlatformIgnoreCaseAndExternalSubmissionId(
+                        user.getId(), platform, externalSubmissionId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Submission already exists");
         }
 
         // Normalize verdict
@@ -118,9 +119,8 @@ public class SubmissionService {
                 normalizeOptional(dto.getExternalProblemId())
         );
 
-        submission.setExternalSubmissionId(
-                externalSubmissionId
-        );
+        submission.setExternalSubmissionId(externalSubmissionId);
+        submission.setCaptureEventId(captureEventId);
 
         submission.setProblemTitle(
                 dto.getProblemTitle().trim()
@@ -201,10 +201,18 @@ public class SubmissionService {
         }
 
         // Save every finalized attempt
-        Submission savedSubmission =
-                submissionRepository.save(submission);
-
-        return convertToResponse(savedSubmission);
+        try {
+            Submission savedSubmission = submissionRepository.saveAndFlush(submission);
+            return convertToResponse(savedSubmission);
+        } catch (DataIntegrityViolationException exception) {
+            // The database unique constraints are the final protection against
+            // two simultaneous requests racing past the earlier duplicate check.
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Submission already exists",
+                    exception
+            );
+        }
     }
 
 
@@ -248,6 +256,17 @@ public class SubmissionService {
             case "OUTPUT_LIMIT_EXCEEDED":
             case "OLE":
                 return "OUTPUT_LIMIT_EXCEEDED";
+
+            case "PARTIALLY_ACCEPTED":
+            case "PARTIAL_ACCEPTED":
+            case "PARTIAL":
+                return "PARTIALLY_ACCEPTED";
+
+            case "INTERNAL_ERROR":
+            case "OUTPUT_FORMAT_ERROR":
+            case "SEGMENTATION_FAULT":
+            case "NON_ZERO_EXIT_CODE":
+                return "OTHER";
 
             default:
                 return "OTHER";
@@ -349,9 +368,8 @@ public class SubmissionService {
                 submission.getExternalProblemId()
         );
 
-        dto.setExternalSubmissionId(
-                submission.getExternalSubmissionId()
-        );
+        dto.setExternalSubmissionId(submission.getExternalSubmissionId());
+        dto.setCaptureEventId(submission.getCaptureEventId());
 
         dto.setProblemTitle(submission.getProblemTitle());
 

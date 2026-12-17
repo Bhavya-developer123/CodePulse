@@ -1,12 +1,13 @@
 {
     "manifest_version": 3,
     "name": "CodePulse",
-    "version": "1.4.0",
-    "description": "Track accepted coding problems with CodePulse.",
+    "version": "1.5.0",
+    "description": "Track coding submissions from LeetCode, CodeChef and HackerRank.",
     "permissions": [
         "storage",
         "scripting",
-        "activeTab"
+        "activeTab",
+        "alarms"
     ],
     "host_permissions": [
         "http://localhost:8080/*"
@@ -20,7 +21,16 @@
     "content_scripts": [
         {
             "matches": [
-                "https://leetcode.com/problems/*"
+                "https://leetcode.com/problems/*",
+                "https://www.leetcode.com/problems/*",
+                "https://codechef.com/problems/*",
+                "https://www.codechef.com/problems/*",
+                "https://codechef.com/*/problems/*",
+                "https://www.codechef.com/*/problems/*",
+                "https://hackerrank.com/challenges/*",
+                "https://www.hackerrank.com/challenges/*",
+                "https://hackerrank.com/contests/*/challenges/*",
+                "https://www.hackerrank.com/contests/*/challenges/*"
             ],
             "js": [
                 "content.js"
