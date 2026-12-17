@@ -84,4 +84,9 @@ Optional<Problem> findByIdAndUser_Email(
     int id,
     String email
 );
+Optional<Problem> findByUser_IdAndTitleIgnoreCaseAndPlatformIgnoreCase(
+        int userId,
+        String title,
+        String platform
+);
 }
