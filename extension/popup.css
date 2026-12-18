@@ -1,481 +1,88 @@
+
 * {
     box-sizing: border-box;
 }
 
-
-html,
 body {
+    width: 320px;
+    min-height: 300px;
     margin: 0;
-    padding: 0;
-    width: 360px;
-    min-height: 500px;
+    font-family: Arial, sans-serif;
+    background: #111827;
+    color: #f9fafb;
 }
 
-
-body {
-    font-family:
-        Arial,
-        Helvetica,
-        sans-serif;
-
-    background: #0f172a;
-
-    color: #e2e8f0;
-}
-
-
-button,
-input {
-    font-family: inherit;
-}
-
-
-.popup-container {
-    width: 360px;
-    min-height: 500px;
-
+.container {
     padding: 22px;
-
-    background:
-        linear-gradient(
-            145deg,
-            #0f172a,
-            #111827
-        );
 }
 
-
-/* ==========================================
-   BRAND
-========================================== */
-
-.brand {
-    display: flex;
-    align-items: center;
-
-    gap: 12px;
-
-    margin-bottom: 24px;
-}
-
-
-.logo {
-    width: 42px;
-    height: 42px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    border-radius: 12px;
-
-    background: #2563eb;
-
-    font-size: 22px;
-}
-
-
-.brand-text h1 {
-    margin: 0;
-
-    font-size: 21px;
-}
-
-
-.brand-text p {
-    margin: 3px 0 0;
-
-    font-size: 12px;
-
-    color: #94a3b8;
-}
-
-
-/* ==========================================
-   STATUS
-========================================== */
-
-.auth-status {
-    display: flex;
-    align-items: center;
-
-    gap: 8px;
-
-    margin-bottom: 18px;
-
-    font-size: 13px;
-}
-
-
-.status-dot {
-    width: 8px;
-    height: 8px;
-
-    border-radius: 50%;
-}
-
-
-.status-dot.connected {
-    background: #22c55e;
-}
-
-
-.status-dot.disconnected {
-    background: #ef4444;
-}
-
-
-/* ==========================================
-   LABEL
-========================================== */
-
-.section-label {
-    margin-bottom: 8px;
-
-    font-size: 14px;
-
-    font-weight: 600;
-}
-
-
-.auth-description {
-    margin: 0 0 18px;
-
-    font-size: 12px;
-
-    line-height: 1.5;
-
-    color: #94a3b8;
-}
-
-
-/* ==========================================
-   INPUT
-========================================== */
-
-.input-group {
-    margin-bottom: 15px;
-}
-
-
-.input-group label {
-    display: block;
-
-    margin-bottom: 6px;
-
-    font-size: 12px;
-
-    color: #cbd5e1;
-}
-
-
-.input-group input {
-    width: 100%;
-
-    height: 42px;
-
-    padding: 0 12px;
-
-    border: 1px solid #334155;
-
-    border-radius: 9px;
-
-    outline: none;
-
-    background: #020617;
-
-    color: #f8fafc;
-
-    font-size: 13px;
-
-    pointer-events: auto;
-
-    user-select: text;
-
-    cursor: text;
-}
-
-
-.input-group input:focus {
-    border-color: #3b82f6;
-
-    box-shadow:
-        0 0 0 2px
-        rgba(59, 130, 246, 0.15);
-}
-
-
-.input-group input::placeholder {
-    color: #64748b;
-}
-
-
-/* ==========================================
-   PASSWORD
-========================================== */
-
-.password-container {
-    position: relative;
-
-    display: flex;
-
-    width: 100%;
-}
-
-
-.password-container input {
-    padding-right: 65px;
-}
-
-
-.password-toggle {
-    position: absolute;
-
-    right: 7px;
-    top: 50%;
-
-    transform: translateY(-50%);
-
-    width: 48px;
-    height: 30px;
-
-    padding: 0;
-
-    border: none;
-
-    background: transparent;
-
+h1 {
     color: #60a5fa;
-
-    font-size: 11px;
-
-    cursor: pointer;
-
-    z-index: 5;
+    margin-bottom: 4px;
 }
 
-
-.password-toggle:hover {
-    color: #93c5fd;
-}
-
-
-/* ==========================================
-   BUTTON
-========================================== */
-
-.primary-button {
-    width: 100%;
-
-    height: 42px;
-
-    border: none;
-
-    border-radius: 9px;
-
-    background: #2563eb;
-
-    color: white;
-
+.subtitle {
+    color: #9ca3af;
     font-size: 13px;
+    margin-top: 0;
+}
 
-    font-weight: 600;
+h3 {
+    margin-top: 28px;
+}
 
+input {
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0;
+    border: 1px solid #374151;
+    border-radius: 7px;
+    background: #1f2937;
+    color: white;
+}
+
+button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 12px;
+    border: none;
+    border-radius: 7px;
+    background: #2563eb;
+    color: white;
+    font-weight: bold;
     cursor: pointer;
 }
 
-
-.primary-button:hover:not(:disabled) {
+button:hover {
     background: #1d4ed8;
 }
 
-
-.primary-button:disabled {
-    background: #334155;
-
-    color: #64748b;
-
-    cursor: not-allowed;
+.hidden {
+    display: none;
 }
 
-
-/* ==========================================
-   MESSAGES
-========================================== */
-
-.error {
-    margin: 5px 0 0;
-
-    min-height: 14px;
-
-    color: #f87171;
-
-    font-size: 11px;
-}
-
-
-.message {
-    min-height: 18px;
-
-    margin: 10px 0;
-
-    font-size: 12px;
-
-    line-height: 1.4;
-}
-
-
-/* ==========================================
-   USER CARD
-========================================== */
-
-.user-card {
-    display: flex;
-
-    align-items: center;
-
-    gap: 12px;
-
+.status {
     padding: 12px;
-
-    margin-bottom: 20px;
-
-    border: 1px solid #1e293b;
-
-    border-radius: 10px;
-
-    background: #111827;
-}
-
-
-.user-avatar {
-    width: 38px;
-    height: 38px;
-
-    display: flex;
-
-    align-items: center;
-    justify-content: center;
-
-    border-radius: 50%;
-
-    background: #2563eb;
-
-    font-weight: bold;
-}
-
-
-.user-label {
-    margin: 0 0 3px;
-
-    color: #64748b;
-
-    font-size: 10px;
-}
-
-
-.user-card h3 {
-    margin: 0;
-
-    font-size: 12px;
-
-    word-break: break-all;
-}
-
-
-/* ==========================================
-   PROBLEM
-========================================== */
-
-.problem-section {
-    margin-bottom: 15px;
-}
-
-
-.problem-card {
-    padding: 14px;
-
-    border: 1px solid #1e3a8a;
-
-    border-radius: 10px;
-
-    background: #0f1d35;
-}
-
-
-.problem-card h2 {
-    margin: 0 0 8px;
-
-    font-size: 16px;
-
-    color: #f8fafc;
-}
-
-
-.difficulty-badge {
-    margin: 0;
-
-    font-size: 11px;
-
-    color: #93c5fd;
-}
-
-
-.loading {
-    margin: 0;
-
-    padding: 14px;
-
-    border-radius: 9px;
-
-    background: #111827;
-
-    color: #94a3b8;
-
-    font-size: 12px;
-}
-
-
-/* ==========================================
-   DISCONNECT
-========================================== */
-
-.disconnect-button {
-    width: 100%;
-
-    height: 36px;
-
-    margin-top: 8px;
-
-    border: 1px solid #334155;
-
+    background: #1f2937;
     border-radius: 8px;
-
-    background: transparent;
-
-    color: #94a3b8;
-
-    cursor: pointer;
+    margin-top: 24px;
 }
 
-
-.disconnect-button:hover {
-    background: #1e293b;
-
-    color: #f8fafc;
+.dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    background: #22c55e;
+    border-radius: 50%;
+    margin-right: 8px;
 }
 
+.logout {
+    background: #dc2626;
+}
 
-/* ==========================================
-   FOOTER
-========================================== */
-
-.footer {
-    margin-top: 25px;
-
-    text-align: center;
-
-    color: #475569;
-
-    font-size: 10px;
+#message {
+    font-size: 12px;
+    color: #fbbf24;
+    overflow-wrap: anywhere;
 }

@@ -30,7 +30,10 @@
             isDomain(host, "leetcode.com") &&
             /^\/problems\/[^/]+/i.test(path)
         ) {
-            return { id: "LEETCODE", name: "LeetCode" };
+            return {
+                id: "LEETCODE",
+                name: "LeetCode"
+            };
         }
 
         if (
@@ -40,14 +43,20 @@
                 /^\/[^/]+\/problems\/[^/]+/i.test(path)
             )
         ) {
-            return { id: "CODECHEF", name: "CodeChef" };
+            return {
+                id: "CODECHEF",
+                name: "CodeChef"
+            };
         }
 
         if (
             isDomain(host, "hackerrank.com") &&
             /^\/(?:contests\/[^/]+\/)?challenges\/[^/]+/i.test(path)
         ) {
-            return { id: "HACKERRANK", name: "HackerRank" };
+            return {
+                id: "HACKERRANK",
+                name: "HackerRank"
+            };
         }
 
         return null;
@@ -74,11 +83,13 @@
     }
 
     // ==================================================
-    // 3. VERDICT EXTRACTION
+    // 3. VERDICT NORMALIZATION
     // ==================================================
 
     function extractVerdictLine(rawText) {
-        if (!rawText) return "";
+        if (!rawText) {
+            return "";
+        }
 
         const lines = rawText
             .split(/\n/)
@@ -95,17 +106,15 @@
             .trim()
             .toLowerCase();
 
-        if (
-            /^partially accepted\b/.test(text) ||
-            /^partial acceptance\b/.test(text)
-        ) {
+        if (/^partially accepted\b/.test(text)) {
             return "PARTIALLY_ACCEPTED";
         }
 
-        if (
-            /^wrong answer\b/.test(text) ||
-            /^wa$/.test(text)
-        ) {
+        if (/^partial acceptance\b/.test(text)) {
+            return "PARTIALLY_ACCEPTED";
+        }
+
+        if (/^wrong answer\b/.test(text) || /^wa$/.test(text)) {
             return "WRONG_ANSWER";
         }
 
@@ -178,15 +187,13 @@
     function getResultSelectors(platform) {
         if (platform.id === "LEETCODE") {
             return [
-                // Actual heading observed in LeetCode DevTools.
-                'h3[class*="text-xl"][class*="font-semibold"]',
-
-                // Previous selectors retained as fallbacks.
                 '[data-e2e-locator="submission-result"]',
                 '[data-e2e-locator*="submission-result"]',
+                '[data-testid*="submission-result"]',
                 '[class*="submission-result"]',
                 '[class*="submissionResult"]',
-                '[data-cy*="submission-result"]'
+                '[data-cy*="submission-result"]',
+                'h3[class*="text-xl"][class*="font-semibold"]'
             ];
         }
 
@@ -208,11 +215,49 @@
         ];
     }
 
+    // ==================================================
+    // 5. RESULT CANDIDATES
+    // ==================================================
+
     function getResultCandidates(platform) {
-        const selectors = getResultSelectors(platform);
         const candidates = [];
         const seen = new Set();
 
+        const selectors = getResultSelectors(platform);
+
+        function addCandidate(element) {
+            if (!isVisible(element) || seen.has(element)) {
+                return;
+            }
+
+            const rawText = (
+                element.innerText ||
+                element.textContent ||
+                ""
+            ).trim();
+
+            if (!rawText || rawText.length > 500) {
+                return;
+            }
+
+            const verdictText = extractVerdictLine(rawText);
+            const verdict = normalizeVerdict(verdictText);
+
+            if (!verdict) {
+                return;
+            }
+
+            seen.add(element);
+
+            candidates.push({
+                element: element,
+                rawText: rawText,
+                verdictText: verdictText,
+                verdict: verdict
+            });
+        }
+
+        // First inspect known result containers.
         for (let i = 0; i < selectors.length; i++) {
             let elements;
 
@@ -223,37 +268,47 @@
             }
 
             for (let j = 0; j < elements.length; j++) {
-                const element = elements[j];
+                addCandidate(elements[j]);
+            }
+        }
+
+        // LeetCode fallback:
+        // Search short visible verdict labels instead of accepting
+        // arbitrary historical submission-table content.
+        if (platform.id === "LEETCODE") {
+            const verdictPattern =
+                /^(accepted|wrong answer|time limit exceeded|memory limit exceeded|output limit exceeded|compilation error|compile error|runtime error|partially accepted|partial acceptance)$/i;
+
+            const elements = document.querySelectorAll(
+                "h1, h2, h3, [role='heading'], div, span, p, strong"
+            );
+
+            for (let i = 0; i < elements.length; i++) {
+                const element = elements[i];
 
                 if (!isVisible(element) || seen.has(element)) {
                     continue;
                 }
 
-                const rawText = (
+                const text = (
                     element.innerText ||
                     element.textContent ||
                     ""
-                ).trim();
+                ).replace(/\s+/g, " ").trim();
 
-                const verdictText = extractVerdictLine(rawText);
-                const verdict = normalizeVerdict(verdictText);
+                if (!text || text.length > 100) {
+                    continue;
+                }
 
-                if (!verdict) continue;
+                if (!verdictPattern.test(text)) {
+                    continue;
+                }
 
-                seen.add(element);
-
-                candidates.push({
-                    element: element,
-                    rawText: rawText,
-                    verdictText: verdictText,
-                    verdict: verdict
-                });
+                addCandidate(element);
             }
         }
 
-        // Do not search the entire document for verdict words.
-        // Historical submission tables must not become candidates.
-
+        // Prefer the smallest element containing the verdict.
         candidates.sort((a, b) => {
             return a.rawText.length - b.rawText.length;
         });
@@ -262,7 +317,7 @@
     }
 
     // ==================================================
-    // 5. PROBLEM INFORMATION
+    // 6. PROBLEM INFORMATION
     // ==================================================
 
     function getProblemSlug() {
@@ -276,7 +331,9 @@
     }
 
     function slugToTitle(slug) {
-        if (!slug) return "Coding Problem";
+        if (!slug) {
+            return "Coding Problem";
+        }
 
         return slug
             .replace(/[-_]+/g, " ")
@@ -305,10 +362,7 @@
 
         if (!title) {
             title = document.title
-                .replace(
-                    /\s*[|–—-]\s*(leetcode|codechef|hackerrank).*$/i,
-                    ""
-                )
+                .replace(/\s*[|–—-]\s*(leetcode|codechef|hackerrank).*$/i, "")
                 .trim();
         }
 
@@ -342,7 +396,7 @@
     }
 
     // ==================================================
-    // 6. SUBMIT BUTTON DETECTION
+    // 7. SUBMIT BUTTON DETECTION
     // ==================================================
 
     function isSubmitButton(target) {
@@ -382,7 +436,7 @@
     }
 
     // ==================================================
-    // 7. UNIQUE CAPTURE EVENT ID
+    // 8. CAPTURE EVENT ID
     // ==================================================
 
     function createCaptureEventId() {
@@ -400,43 +454,117 @@
     }
 
     // ==================================================
-    // 8. SUBMISSION METADATA
+    // 9. SUBMISSION ID DETECTION
     // ==================================================
 
-    function findExternalSubmissionId(platform) {
+    function getSubmissionIdFromUrl(platform) {
         const path = location.pathname;
-        const query = new URLSearchParams(location.search);
-
-        let match = null;
 
         if (platform.id === "LEETCODE") {
-            match = path.match(
+            const match = path.match(
                 /\/submissions\/detail\/([A-Za-z0-9_-]+)/i
             ) || path.match(
                 /\/problems\/[^/]+\/submissions\/([A-Za-z0-9_-]+)/i
             );
-        } else if (platform.id === "CODECHEF") {
-            match = path.match(
-                /\/(?:viewsolution|status)\/([A-Za-z0-9_-]+)/i
-            );
-        } else {
-            match = path.match(
-                /\/submissions?\/([A-Za-z0-9_-]+)/i
-            );
+
+            return match ? match[1].slice(0, 150) : null;
         }
 
-        if (match) {
-            return match[1].slice(0, 150);
+        if (platform.id === "CODECHEF") {
+            const match = path.match(
+                /\/(?:viewsolution|status)\/([A-Za-z0-9_-]+)/i
+            );
+
+            return match ? match[1].slice(0, 150) : null;
         }
+
+        const match = path.match(
+            /\/submissions?\/([A-Za-z0-9_-]+)/i
+        );
+
+        return match ? match[1].slice(0, 150) : null;
+    }
+
+    function getLeetCodeResourceSubmissionId(attempt) {
+        const entries = performance.getEntriesByType("resource");
+
+        for (let i = entries.length - 1; i >= 0; i--) {
+            const resourceName = entries[i].name;
+
+            const match = resourceName.match(
+                /\/submissions\/detail\/(\d+)\/check/i
+            );
+
+            if (!match) {
+                continue;
+            }
+
+            const id = match[1];
+
+            // Ignore resources that existed before this attempt.
+            if (
+                attempt &&
+                attempt.baselineResourceIds &&
+                attempt.baselineResourceIds.has(id)
+            ) {
+                continue;
+            }
+
+            return id;
+        }
+
+        return null;
+    }
+
+    function findExternalSubmissionId(platform, attempt = null) {
+        const urlId = getSubmissionIdFromUrl(platform);
+
+        if (urlId) {
+            return urlId;
+        }
+
+        const query = new URLSearchParams(location.search);
 
         const queryId =
             query.get("submissionId") ||
             query.get("submission_id");
 
-        return queryId
-            ? queryId.slice(0, 150)
-            : null;
+        if (queryId) {
+            return queryId.slice(0, 150);
+        }
+
+        if (platform.id === "LEETCODE") {
+            return getLeetCodeResourceSubmissionId(attempt);
+        }
+
+        return null;
     }
+
+    function getBaselineResourceIds(platform) {
+        const ids = new Set();
+
+        if (platform.id !== "LEETCODE") {
+            return ids;
+        }
+
+        const entries = performance.getEntriesByType("resource");
+
+        for (let i = 0; i < entries.length; i++) {
+            const match = entries[i].name.match(
+                /\/submissions\/detail\/(\d+)\/check/i
+            );
+
+            if (match) {
+                ids.add(match[1]);
+            }
+        }
+
+        return ids;
+    }
+
+    // ==================================================
+    // 10. LANGUAGE AND PERFORMANCE METADATA
+    // ==================================================
 
     function findLanguage(rawText) {
         const pattern =
@@ -463,8 +591,7 @@
                 control.tagName === "SELECT" &&
                 control.selectedOptions.length > 0
             ) {
-                value += " " +
-                    control.selectedOptions[0].textContent;
+                value += " " + control.selectedOptions[0].textContent;
             }
 
             value += " " +
@@ -485,7 +612,9 @@
             /(?:runtime|time)\s*[:=]?\s*([\d.]+)\s*(ms|milliseconds?|s|sec|seconds?)\b/i
         );
 
-        if (!match) return null;
+        if (!match) {
+            return null;
+        }
 
         const value = Number(match[1]);
 
@@ -505,7 +634,9 @@
             /memory\s*[:=]?\s*([\d.]+)\s*(kb|kib|mb|mib|gb|gib)\b/i
         );
 
-        if (!match) return null;
+        if (!match) {
+            return null;
+        }
 
         const value = Number(match[1]);
 
@@ -538,15 +669,20 @@
     }
 
     // ==================================================
-    // 9. BACKGROUND COMMUNICATION
+    // 11. BACKGROUND COMMUNICATION
     // ==================================================
 
     function sendMessage(payload) {
         try {
-            if (!chrome?.runtime?.id) {
+            if (
+                typeof chrome === "undefined" ||
+                !chrome.runtime ||
+                !chrome.runtime.id
+            ) {
                 console.error(
                     "CodePulse: extension context unavailable."
                 );
+
                 return;
             }
 
@@ -556,6 +692,7 @@
                         "CodePulse background message error:",
                         chrome.runtime.lastError.message
                     );
+
                     return;
                 }
 
@@ -564,6 +701,16 @@
                     payload.type,
                     response
                 );
+
+                if (
+                    payload.type === "SUBMISSION_FINALIZED" &&
+                    (!response || response.success !== true)
+                ) {
+                    console.error(
+                        "CodePulse: background did not accept submission.",
+                        response
+                    );
+                }
             });
         } catch (error) {
             console.error(
@@ -574,7 +721,7 @@
     }
 
     // ==================================================
-    // 10. BASELINE SNAPSHOT
+    // 12. BASELINE SNAPSHOT
     // ==================================================
 
     function createBaseline(platform) {
@@ -601,7 +748,7 @@
     }
 
     // ==================================================
-    // 11. FRESH RESULT VALIDATION
+    // 13. FRESH RESULT VALIDATION
     // ==================================================
 
     function isFreshCandidate(candidate, attempt) {
@@ -613,15 +760,23 @@
             return false;
         }
 
-        const existedBeforeSubmit =
-            attempt.baseline.elements.has(candidate.element);
+        // A new submission ID is the strongest signal.
+        const currentSubmissionId =
+            findExternalSubmissionId(attempt.platform, attempt);
 
-        // A newly created element is a fresh DOM candidate.
-        if (!existedBeforeSubmit) {
+        if (
+            currentSubmissionId &&
+            currentSubmissionId !== attempt.baselineSubmissionId
+        ) {
             return true;
         }
 
-        // An existing element is fresh only if its verdict line changed.
+        // A newly created result element is fresh.
+        if (!attempt.baseline.elements.has(candidate.element)) {
+            return true;
+        }
+
+        // An existing element is fresh if its verdict changed.
         const oldText =
             attempt.baseline.texts.get(candidate.element);
 
@@ -636,19 +791,21 @@
     }
 
     function findFreshResult(attempt) {
-        const candidates = getResultCandidates(
-            attempt.platform
-        );
-console.log("CODEPULSE DEBUG:", {
-    candidateCount: candidates.length,
-    baselineCount: attempt.baseline.elements.size,
-    candidates: candidates.map(candidate => ({
-        verdict: candidate.verdict,
-        text: candidate.verdictText,
-        isNewElement: !attempt.baseline.elements.has(candidate.element),
-        connected: candidate.element.isConnected
-    }))
-});
+        const candidates = getResultCandidates(attempt.platform);
+
+        console.log("CODEPULSE DEBUG:", {
+            candidateCount: candidates.length,
+            baselineCount: attempt.baseline.elements.size,
+            baselineSubmissionId: attempt.baselineSubmissionId,
+            candidates: candidates.map(candidate => ({
+                verdict: candidate.verdict,
+                text: candidate.verdictText,
+                isNewElement:
+                    !attempt.baseline.elements.has(candidate.element),
+                connected: candidate.element.isConnected
+            }))
+        });
+
         for (let i = 0; i < candidates.length; i++) {
             if (isFreshCandidate(candidates[i], attempt)) {
                 return candidates[i];
@@ -659,17 +816,19 @@ console.log("CODEPULSE DEBUG:", {
     }
 
     // ==================================================
-    // 12. START SUBMISSION ATTEMPT
+    // 14. START SUBMISSION ATTEMPT
     // ==================================================
 
     function startSubmissionAttempt() {
         const platform = getPlatform();
 
-        if (!platform) return;
+        if (!platform) {
+            return;
+        }
 
         const now = Date.now();
 
-        // Prevent click and form-submit from creating two attempts.
+        // Prevent duplicate click/form events.
         if (now - lastStartTime < 1200) {
             return;
         }
@@ -681,6 +840,7 @@ console.log("CODEPULSE DEBUG:", {
                 "CodePulse: previous submission is still being tracked. " +
                 "New submission start ignored."
             );
+
             return;
         }
 
@@ -693,7 +853,14 @@ console.log("CODEPULSE DEBUG:", {
 
             startedAt: now,
 
-            baseline: createBaseline(platform),
+            baselineSubmissionId:
+                findExternalSubmissionId(platform),
+
+            baselineResourceIds:
+                getBaselineResourceIds(platform),
+
+            baseline:
+                createBaseline(platform),
 
             candidateElement: null,
             candidateText: null,
@@ -729,7 +896,7 @@ console.log("CODEPULSE DEBUG:", {
     }
 
     // ==================================================
-    // 13. CHECK SUBMISSION RESULT
+    // 15. CHECK SUBMISSION RESULT
     // ==================================================
 
     function checkSubmissionResult() {
@@ -742,29 +909,33 @@ console.log("CODEPULSE DEBUG:", {
         const now = Date.now();
 
         if (now - attempt.startedAt >= MAX_WAIT_MS) {
-    console.warn(
-        "CodePulse: timeout waiting for a fresh verdict.",
-        attempt.captureEventId
-    );
+            console.warn(
+                "CodePulse: timeout waiting for a fresh verdict.",
+                attempt.captureEventId
+            );
 
-    stopPolling();
-    activeAttempt = null;
+            stopPolling();
+            activeAttempt = null;
 
-    return;
-}
+            return;
+        }
 
         const candidate = findFreshResult(attempt);
 
-if (!candidate) {
-    console.log("CODEPULSE DEBUG: No fresh candidate.");
-    return;
-}
+        if (!candidate) {
+            return;
+        }
 
-console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
-    verdict: candidate.verdict,
-    text: candidate.verdictText,
-    connected: candidate.element.isConnected
-});
+        console.log(
+            "CODEPULSE DEBUG: Fresh candidate accepted.",
+            {
+                verdict: candidate.verdict,
+                text: candidate.verdictText,
+                connected: candidate.element.isConnected,
+                submissionId:
+                    findExternalSubmissionId(attempt.platform, attempt)
+            }
+        );
 
         const candidateChanged =
             attempt.candidateElement !== candidate.element ||
@@ -798,7 +969,7 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
     }
 
     // ==================================================
-    // 14. STOP POLLING
+    // 16. STOP POLLING
     // ==================================================
 
     function stopPolling() {
@@ -809,7 +980,7 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
     }
 
     // ==================================================
-    // 15. FINALIZE SUBMISSION
+    // 17. FINALIZE SUBMISSION
     // ==================================================
 
     function finalizeSubmission(candidate, attempt) {
@@ -821,13 +992,15 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
             return;
         }
 
-        // Prevent duplicate finalization.
         attempt.finalized = true;
 
         const now = new Date();
 
         const rawVerdict = candidate.verdictText;
         const verdict = candidate.verdict;
+
+        const externalSubmissionId =
+            findExternalSubmissionId(attempt.platform, attempt);
 
         const submission = {
             platform: attempt.platform.id,
@@ -836,7 +1009,7 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
                 attempt.problem.externalProblemId,
 
             externalSubmissionId:
-                findExternalSubmissionId(attempt.platform),
+                externalSubmissionId,
 
             captureEventId:
                 attempt.captureEventId,
@@ -850,7 +1023,8 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
             topic:
                 attempt.problem.topic,
 
-            verdict: verdict,
+            verdict:
+                verdict,
 
             rawVerdict:
                 rawVerdict.slice(0, 100),
@@ -871,9 +1045,12 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
         };
 
         stopPolling();
-
-        // Release the active attempt after building its payload.
         activeAttempt = null;
+
+        console.log(
+            "CodePulse: finalized submission payload:",
+            submission
+        );
 
         sendMessage({
             type: "SUBMISSION_FINALIZED",
@@ -891,14 +1068,14 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
     }
 
     // ==================================================
-    // 16. MUTATION OBSERVER
+    // 18. MUTATION OBSERVER
     // ==================================================
 
     observer = new MutationObserver(() => {
-        if (!activeAttempt) return;
+        if (!activeAttempt) {
+            return;
+        }
 
-        // A mutation alone is NOT proof of a new result.
-        // Always verify candidate identity and verdict first.
         checkSubmissionResult();
     });
 
@@ -906,12 +1083,13 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
         observer.observe(document.documentElement, {
             childList: true,
             subtree: true,
-            characterData: true
+            characterData: true,
+            attributes: true
         });
     }
 
     // ==================================================
-    // 17. SUBMIT CLICK LISTENER
+    // 19. SUBMIT CLICK LISTENER
     // ==================================================
 
     document.addEventListener(
@@ -925,7 +1103,7 @@ console.log("CODEPULSE DEBUG: Fresh candidate accepted.", {
     );
 
     // ==================================================
-    // 18. FORM SUBMIT LISTENER
+    // 20. FORM SUBMIT LISTENER
     // ==================================================
 
     document.addEventListener(

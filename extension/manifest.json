@@ -1,41 +1,32 @@
+
 {
-    "manifest_version": 3,
-    "name": "CodePulse",
-    "version": "1.5.0",
-    "description": "Track coding submissions from LeetCode, CodeChef and HackerRank.",
-    "permissions": [
-        "storage",
-        "scripting",
-        "activeTab",
-        "alarms"
-    ],
-    "host_permissions": [
-        "http://localhost:8080/*"
-    ],
-    "action": {
-        "default_popup": "popup.html"
+  "manifest_version": 3,
+  "name": "CodePulse",
+  "version": "2.0.0",
+  "description": "Automatic LeetCode submission tracking",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "http://localhost:8080/*",
+    "https://leetcode.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://leetcode.com/problems/*"],
+      "js": ["lib/detector.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
     },
-    "background": {
-        "service_worker": "background.js"
-    },
-    "content_scripts": [
-        {
-            "matches": [
-                "https://leetcode.com/problems/*",
-                "https://www.leetcode.com/problems/*",
-                "https://codechef.com/problems/*",
-                "https://www.codechef.com/problems/*",
-                "https://codechef.com/*/problems/*",
-                "https://www.codechef.com/*/problems/*",
-                "https://hackerrank.com/challenges/*",
-                "https://www.hackerrank.com/challenges/*",
-                "https://hackerrank.com/contests/*/challenges/*",
-                "https://www.hackerrank.com/contests/*/challenges/*"
-            ],
-            "js": [
-                "content.js"
-            ],
-            "run_at": "document_idle"
-        }
-    ]
+    {
+      "matches": ["https://leetcode.com/problems/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
 }

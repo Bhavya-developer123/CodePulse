@@ -1,247 +1,446 @@
-const CODEPULSE_API_URL = "http://localhost:8080";
-const PENDING_QUEUE_KEY = "codepulsePendingSubmissions";
-const MAX_PENDING_SUBMISSIONS = 300;
 
-let isFlushingSubmissions = false;
+importScripts(
+    "lib/storage.js",
+    "lib/api.js",
+    "lib/submission.js"
+);
 
-console.log("CodePulse background service worker started.");
+// ==========================================
+// QUEUE PROCESSING
+// ==========================================
 
-async function getPendingQueue() {
-    const data = await chrome.storage.local.get([PENDING_QUEUE_KEY]);
-    return Array.isArray(data[PENDING_QUEUE_KEY]) ? data[PENDING_QUEUE_KEY] : [];
+function cpGetSubmissionKey(item) {
+
+    if (
+        item.externalSubmissionId &&
+        String(item.externalSubmissionId).trim() !== ""
+    ) {
+        return String(item.externalSubmissionId).trim();
+    }
+
+    return item.captureEventId || null;
 }
 
-async function savePendingQueue(queue) {
-    await chrome.storage.local.set({
-        [PENDING_QUEUE_KEY]: queue.slice(-MAX_PENDING_SUBMISSIONS)
-    });
-}
 
-async function enqueueSubmission(submission) {
-    if (!submission || !submission.captureEventId) {
-        console.warn("CodePulse: finalized submission has no captureEventId; event was not queued.");
+async function cpProcessQueue() {
+
+    const token = await cpGetToken();
+
+    if (!token) {
+        console.warn(
+            "CodePulse: no JWT token. Submissions remain queued."
+        );
         return;
     }
 
-    const queue = await getPendingQueue();
-    const alreadyQueued = queue.some(function (item) {
-        return item && item.captureEventId === submission.captureEventId;
-    });
+    const queue = await cpGetQueue();
+    const remaining = [];
 
-    if (!alreadyQueued) {
-        queue.push({
-            captureEventId: submission.captureEventId,
-            payload: submission,
-            retryCount: 0,
-            createdAt: new Date().toISOString()
-        });
-        await savePendingQueue(queue);
-    }
+    for (let i = 0; i < queue.length; i++) {
 
-    await flushPendingSubmissions();
-}
+        const item = queue[i];
 
-async function flushPendingSubmissions() {
-    if (isFlushingSubmissions) {
-        return;
-    }
+        try {
 
-    isFlushingSubmissions = true;
+            // A normal success OR an already-existing database row
+            // means this queue item must be removed from pending.
+            const syncResult = await cpSendSubmission(item);
 
-    try {
-        const auth = await chrome.storage.local.get(["codepulseToken"]);
-        if (!auth.codepulseToken) {
-            return;
-        }
+            const seen = await cpGetSeen() || {};
+            const key = cpGetSubmissionKey(item);
 
-        let queue = await getPendingQueue();
-        if (queue.length === 0) {
-            return;
-        }
+            if (key) {
+                seen[key] = true;
+                await cpSaveSeen(seen);
+            }
 
-        const remaining = [];
-
-        for (let i = 0; i < queue.length; i++) {
-            const item = queue[i];
-
-            try {
-                const response = await fetch(
-                    `${CODEPULSE_API_URL}/api/v1/submissions`,
+            if (syncResult && syncResult.duplicate) {
+                console.log(
+                    "CodePulse: duplicate already exists; removed from retry queue.",
                     {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Authorization": `Bearer ${auth.codepulseToken}`
-                        },
-                        body: JSON.stringify(item.payload)
+                        externalSubmissionId: item.externalSubmissionId,
+                        captureEventId: item.captureEventId,
+                        verdict: item.verdict
                     }
                 );
-
-                if (response.ok || response.status === 409) {
-                    console.log("CodePulse: submission delivered or already stored.", item.captureEventId);
-                    continue;
-                }
-
-                // Authentication must be renewed; keep this and later events queued.
-                if (response.status === 401 || response.status === 403) {
-                    item.retryCount = (item.retryCount || 0) + 1;
-                    item.lastError = `HTTP ${response.status}`;
-                    remaining.push(item);
-                    for (let j = i + 1; j < queue.length; j++) {
-                        remaining.push(queue[j]);
+            } else {
+                console.log(
+                    "CodePulse: submission synchronized.",
+                    {
+                        externalSubmissionId: item.externalSubmissionId,
+                        captureEventId: item.captureEventId,
+                        verdict: item.verdict
                     }
-                    break;
-                }
+                );
+            }
 
-                // Validation and other permanent client errors should not retry forever.
-                if (response.status >= 400 && response.status < 500 &&
-    response.status !== 408 && response.status !== 429) {
+        } catch (error) {
 
-    const errorBody = await response.text();
+            console.error(
+                "CodePulse synchronization failed:",
+                error
+            );
 
-    console.error(
-        "CodePulse: submission rejected by backend.",
-        "Status:", response.status,
-        "Event ID:", item.captureEventId,
-        "Response:", errorBody
+            remaining.push(item);
+        }
+    }
+
+    await cpSaveQueue(remaining);
+
+    console.log(
+        "CodePulse queue processing completed.",
+        {
+            processed: queue.length - remaining.length,
+            pending: remaining.length
+        }
+    );
+}
+
+
+// ==========================================
+// HANDLE FINALIZED SUBMISSION
+// ==========================================
+
+async function cpHandleFinalSubmission(data) {
+
+    if (!data || typeof data !== "object") {
+        throw new Error(
+            "Invalid submission payload."
+        );
+    }
+
+    // Content.js uses externalSubmissionId.
+    // The original submission builder expects submissionId.
+    const externalSubmissionId =
+        data.externalSubmissionId != null &&
+        String(data.externalSubmissionId).trim() !== ""
+            ? String(data.externalSubmissionId).trim()
+            : (
+                data.submissionId != null &&
+                String(data.submissionId).trim() !== ""
+                    ? String(data.submissionId).trim()
+                    : null
+            );
+
+    const captureEventId =
+        data.captureEventId || crypto.randomUUID();
+
+    const seen = await cpGetSeen() || {};
+
+    const queue = await cpGetQueue();
+
+    // External submission ID is the strongest duplicate key.
+    if (
+        externalSubmissionId &&
+        seen[externalSubmissionId]
+    ) {
+        return {
+            success: true,
+            duplicate: true,
+            reason: "External submission already synchronized."
+        };
+    }
+
+    // Prevent duplicate capture events.
+    if (seen[captureEventId]) {
+        return {
+            success: true,
+            duplicate: true,
+            reason: "Capture event already synchronized."
+        };
+    }
+
+    // Check existing pending submissions.
+    for (let i = 0; i < queue.length; i++) {
+
+        const item = queue[i];
+
+        if (
+            externalSubmissionId &&
+            item.externalSubmissionId === externalSubmissionId
+        ) {
+            return {
+                success: true,
+                duplicate: true,
+                queued: true
+            };
+        }
+
+        if (
+            item.captureEventId === captureEventId
+        ) {
+            return {
+                success: true,
+                duplicate: true,
+                queued: true
+            };
+        }
+    }
+
+    const verdict = cpNormalizeVerdict(
+        data.verdict || data.rawVerdict
     );
 
-    continue;
+    // Map the current content.js payload to the
+    // existing submission builder's expected structure.
+    const builderInput = {
+        ...data,
+
+        submissionId: externalSubmissionId,
+
+        externalSubmissionId: externalSubmissionId,
+
+        captureEventId: captureEventId,
+
+        verdict: verdict
+    };
+
+    const submission = await cpBuildSubmission(
+        builderInput
+    );
+
+    // Preserve the original content-script event ID.
+    submission.captureEventId = captureEventId;
+
+    // Preserve the actual LeetCode submission ID.
+    submission.externalSubmissionId =
+        externalSubmissionId;
+
+    submission.verdict = verdict;
+
+    // Add to the existing queue.
+    queue.push(submission);
+
+    await cpSaveQueue(queue);
+
+    console.log(
+        "CodePulse: submission added to pending queue.",
+        {
+            externalSubmissionId: submission.externalSubmissionId,
+            captureEventId: submission.captureEventId,
+            verdict: submission.verdict,
+            queueLength: queue.length
+        }
+    );
+
+    // Attempt immediate synchronization.
+    await cpProcessQueue();
+
+    const updatedQueue = await cpGetQueue();
+
+    return {
+        success: true,
+        captured: true,
+        queued: updatedQueue.some(
+            item =>
+                item.captureEventId === captureEventId
+        ),
+        externalSubmissionId: externalSubmissionId,
+        captureEventId: captureEventId
+    };
 }
 
-                item.retryCount = (item.retryCount || 0) + 1;
-                item.lastError = `HTTP ${response.status}`;
-                remaining.push(item);
-                for (let j = i + 1; j < queue.length; j++) {
-                    remaining.push(queue[j]);
+
+// ==========================================
+// MESSAGE HANDLER
+// ==========================================
+
+chrome.runtime.onMessage.addListener(
+    (message, sender, sendResponse) => {
+
+        (async () => {
+
+            try {
+
+                if (!message || !message.type) {
+                    throw new Error(
+                        "Invalid background message."
+                    );
                 }
-                break;
+
+                // LOGIN
+                if (message.type === "LOGIN") {
+
+                    const result = await cpLogin(
+                        message.email,
+                        message.password
+                    );
+
+                    sendResponse({
+                        success: true,
+                        data: result
+                    });
+
+                    // Retry previously queued submissions.
+                    await cpProcessQueue();
+
+                    return;
+                }
+
+                // LOGOUT
+                if (message.type === "LOGOUT") {
+
+                    await cpLogout();
+
+                    sendResponse({
+                        success: true
+                    });
+
+                    return;
+                }
+
+                // STATUS
+                if (message.type === "GET_STATUS") {
+
+                    const token = await cpGetToken();
+
+                    const queue = await cpGetQueue();
+
+                    sendResponse({
+                        loggedIn: !!token,
+                        queued: queue.length
+                    });
+
+                    return;
+                }
+
+                // SUBMISSION STARTED
+                // Supports the existing content.js message.
+                if (
+                    message.type === "SUBMISSION_STARTED" ||
+                    message.type === "NEW_SUBMISSION"
+                ) {
+
+                    console.log(
+                        "CodePulse: submission attempt started.",
+                        {
+                            captureEventId:
+                                message.captureEventId ||
+                                message.data?.captureEventId,
+
+                            problem:
+                                message.problem ||
+                                message.data?.problem,
+
+                            submissionId:
+                                message.submissionId ||
+                                message.data?.submissionId
+                        }
+                    );
+
+                    sendResponse({
+                        success: true,
+                        received: true
+                    });
+
+                    return;
+                }
+
+                // FINALIZED SUBMISSION
+                // Supports both existing message contracts.
+                if (
+                    message.type === "SUBMISSION_FINALIZED" ||
+                    message.type === "FINAL_SUBMISSION"
+                ) {
+
+                    const submissionData =
+                        message.submission ||
+                        message.data;
+
+                    if (
+                        !submissionData ||
+                        typeof submissionData !== "object"
+                    ) {
+                        throw new Error(
+                            "Finalized submission data is missing."
+                        );
+                    }
+
+                    // Keep the outer capture event ID if supplied.
+                    const normalizedData = {
+                        ...submissionData,
+
+                        captureEventId:
+                            submissionData.captureEventId ||
+                            message.captureEventId
+                    };
+
+                    const result =
+                        await cpHandleFinalSubmission(
+                            normalizedData
+                        );
+
+                    sendResponse(result);
+
+                    return;
+                }
+
+                // MANUAL QUEUE RETRY
+                if (
+                    message.type === "FLUSH_PENDING_SUBMISSIONS"
+                ) {
+
+                    await cpProcessQueue();
+
+                    const queue = await cpGetQueue();
+
+                    sendResponse({
+                        success: true,
+                        queued: queue.length
+                    });
+
+                    return;
+                }
+
+                sendResponse({
+                    success: false,
+                    message: "Unknown request: " + message.type
+                });
+
             } catch (error) {
-                item.retryCount = (item.retryCount || 0) + 1;
-                item.lastError = String(error && error.message ? error.message : error);
-                remaining.push(item);
-                for (let j = i + 1; j < queue.length; j++) {
-                    remaining.push(queue[j]);
-                }
-                break;
-            }
-        }
 
-        await savePendingQueue(remaining);
-    } finally {
-        isFlushingSubmissions = false;
-    }
-}
+                console.error(
+                    "CodePulse background error:",
+                    error
+                );
 
-function createRetryAlarm() {
-    if (chrome.alarms) {
-        chrome.alarms.create("codepulseSubmissionRetry", {
-            periodInMinutes: 1
-        });
-    }
-}
-
-chrome.runtime.onInstalled.addListener(createRetryAlarm);
-chrome.runtime.onStartup.addListener(function () {
-    createRetryAlarm();
-    flushPendingSubmissions();
-});
-
-if (chrome.alarms) {
-    chrome.alarms.onAlarm.addListener(function (alarm) {
-        if (alarm.name === "codepulseSubmissionRetry") {
-            flushPendingSubmissions();
-        }
-    });
-}
-
-// A newly saved/replaced JWT allows queued submissions to resume.
-chrome.storage.onChanged.addListener(function (changes, areaName) {
-    if (areaName === "local" && changes.codepulseToken &&
-        changes.codepulseToken.newValue) {
-        flushPendingSubmissions();
-    }
-});
-
-chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
-    (async function () {
-        if (message.type === "SUBMISSION_STARTED") {
-            await chrome.storage.local.set({
-                codepulseSubmissionReady: false,
-                codepulseAcceptedProblem: null,
-                codepulseLatestSubmissionStatus: "SUBMITTING"
-            });
-            sendResponse({ success: true });
-            return;
-        }
-
-        if (message.type === "ACCEPTED_SUBMISSION") {
-            await chrome.storage.local.set({
-                codepulseSubmissionReady: true,
-                codepulseAcceptedProblem: message.problem || null,
-                codepulseLatestSubmissionStatus: "ACCEPTED"
-            });
-            sendResponse({ success: true });
-            return;
-        }
-
-        if (message.type === "SUBMISSION_NOT_ACCEPTED") {
-            await chrome.storage.local.set({
-                codepulseSubmissionReady: false,
-                codepulseAcceptedProblem: null,
-                codepulseLatestSubmissionStatus: "NOT_ACCEPTED"
-            });
-            sendResponse({ success: true });
-            return;
-        }
-
-        if (message.type === "SUBMISSION_FINALIZED") {
-            const submission = message.submission;
-            if (!submission) {
-                sendResponse({ success: false, message: "Missing submission payload" });
-                return;
-            }
-
-            if (submission.verdict === "ACCEPTED") {
-                await chrome.storage.local.set({
-                    codepulseSubmissionReady: true,
-                    codepulseAcceptedProblem: {
-                        title: submission.problemTitle,
-                        difficulty: submission.difficulty || "Not detected",
-                        platform: submission.platform
-                    },
-                    codepulseLatestSubmissionStatus: "ACCEPTED"
-                });
-            } else {
-                await chrome.storage.local.set({
-                    codepulseSubmissionReady: false,
-                    codepulseAcceptedProblem: null,
-                    codepulseLatestSubmissionStatus: submission.verdict
+                sendResponse({
+                    success: false,
+                    message: error.message
                 });
             }
 
-            await enqueueSubmission(submission);
-            const queue = await getPendingQueue();
-            sendResponse({
-                success: true,
-                queued: queue.some(function (item) {
-                    return item.captureEventId === submission.captureEventId;
-                })
+        })();
+
+        return true;
+    }
+);
+
+
+// ==========================================
+// AUTOMATIC RETRY
+// ==========================================
+
+chrome.alarms.create(
+    "codepulse-retry",
+    {
+        periodInMinutes: 1
+    }
+);
+
+chrome.alarms.onAlarm.addListener(
+    alarm => {
+
+        if (alarm.name === "codepulse-retry") {
+
+            cpProcessQueue().catch(error => {
+
+                console.error(
+                    "CodePulse automatic retry failed:",
+                    error
+                );
+
             });
-            return;
         }
-
-        if (message.type === "FLUSH_PENDING_SUBMISSIONS") {
-            await flushPendingSubmissions();
-            sendResponse({ success: true, pending: (await getPendingQueue()).length });
-            return;
-        }
-
-        sendResponse({ success: false, message: "Unknown message type" });
-    })().catch(function (error) {
-        console.error("CodePulse background message error:", error);
-        sendResponse({ success: false, message: String(error) });
-    });
-
-    return true;
-});
+    }
+);
